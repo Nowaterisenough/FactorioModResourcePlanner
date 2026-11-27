@@ -1,12 +1,12 @@
 {
   "name": "resource-outpost-planner",
   "version": "1.10.17",
-  "title": "Resource Outpost Planner",
+  "title": "Resource Planner",
   "author": "Nowaterisenough; original mining planner by Rimbas; oil planner by Coppermine",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.0"
   ],
-  "homepage": "https://github.com/Nowaterisenough/resource_outpost_planner",
+  "homepage": "https://github.com/Nowaterisenough/FactorioModResourcePlanner",
   "description": "Preview and plan mining patches and oil outposts with drills, pumpjacks, belts, pipes, poles, beacons and heat pipes. Generate balanced train loading stations, adjust settings live, avoid obstacles, and apply construction ghosts only when ready."
 }
