@@ -18,6 +18,7 @@
 ### 仓库配置
 
 - 添加 Actions repository secret **`FACTORIO_API_KEY`**，使用具有 **`ModPortal: Upload Mods`** 权限的模组站 API key。不要把 key 写入 workflow、日志或仓库文件。
+- 模组站的展示名称、主页和源码链接由详情接口单独管理。首次同步或更名时需要 **`ModPortal: Edit Mods`** 权限，可为 `FACTORIO_API_KEY` 授予该权限，或另设仓库密钥 `FACTORIO_EDIT_API_KEY`。
 - `GITHUB_TOKEN` 由 GitHub 自动提供。发布 job 请求 `contents: write`，用于推送版本提交、标签和创建 Release。
 - 如果启用分支保护或仓库规则，必须允许此工作流向 `main` 写入版本提交和创建版本标签。禁止直接推送的规则会使发布停止。
 - workflow 位于 [`.github/workflows/release.yml`](../.github/workflows/release.yml)。本地 `secret/`、`dist/`、测试和 CI 文件不进入模组 ZIP。

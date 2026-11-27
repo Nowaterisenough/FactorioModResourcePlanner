@@ -173,8 +173,9 @@ class NoRedirect(request.HTTPRedirectHandler):
 
 
 class Factorio:
-    def __init__(self, key):
+    def __init__(self, key, edit_key=None):
         self.key = key
+        self.edit_key = edit_key or key
         self.opener = request.build_opener(NoRedirect())
         self.upload_url = None
 
@@ -192,6 +193,8 @@ class Factorio:
             # Only expose a structured error code, never response messages or signed URLs.
             detail = f" ({code})" if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", code) else ""
             hint = "; FACTORIO_API_KEY needs a valid key with ModPortal: Upload Mods permission" if code == "InvalidApiKey" else ""
+            if operation == "listing update" and exc.code in (401, 403):
+                hint = "; FACTORIO_EDIT_API_KEY or FACTORIO_API_KEY needs ModPortal: Edit Mods permission"
             raise ReleaseError(f"Factorio {operation} returned HTTP {exc.code}{detail}{hint}") from None
         except (error.URLError, TimeoutError, ValueError):
             raise ReleaseError("Factorio API request failed; retry to reconcile publication state") from None
@@ -199,15 +202,42 @@ class Factorio:
             raise ReleaseError("Factorio API rejected the request")
         return result
 
-    def exists(self, m):
+    def details(self, name):
         # This endpoint is publicly cached for up to 15 minutes. Each verification
         # must bypass that snapshot, including the check before a retried upload.
-        url = f"https://mods.factorio.com/api/mods/{m['name']}/full?release_check={uuid.uuid4().hex}"
-        result = self.json(url, headers={"Cache-Control": "no-cache"})
+        url = f"https://mods.factorio.com/api/mods/{name}/full?release_check={uuid.uuid4().hex}"
+        return self.json(url, headers={"Cache-Control": "no-cache"})
+
+    def exists(self, m):
+        result = self.details(m["name"])
         release = next((r for r in result.get("releases", []) if r["version"] == m["version"]), None)
         if release and (release.get("sha1") != m["sha1"] or release.get("file_name") != m["archive"]):
             raise ReleaseError("Factorio version already exists with different contents; refusing to overwrite")
         return release is not None
+
+    def sync_listing(self, info, source_url):
+        name = info["name"]
+        wanted = {"title": info["title"], "source_url": source_url}
+        if info.get("homepage"):
+            wanted["homepage"] = info["homepage"]
+        current = self.details(name)
+        changes = {key: value for key, value in wanted.items() if current.get(key) != value}
+        if not changes:
+            return
+        boundary = uuid.uuid4().hex
+        body = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'
+                       for key, value in {"mod": name, **changes}.items()) + f"--{boundary}--\r\n"
+        response = self.json("https://mods.factorio.com/api/v2/mods/edit_details", body.encode(),
+                             {"Authorization": "Bearer " + self.edit_key,
+                              "Content-Type": "multipart/form-data; boundary=" + boundary}, operation="listing update")
+        if response.get("success") is not True:
+            raise ReleaseError("Factorio did not confirm the listing update")
+        for delay in (0, 2, 4, 8, 16):
+            time.sleep(delay)
+            current = self.details(name)
+            if all(current.get(key) == value for key, value in wanted.items()):
+                return
+        raise ReleaseError("Factorio listing update not yet visible; rerun to verify")
 
     def authorize_upload(self, m):
         """Validate the key before creating any release commits, tags or drafts."""
@@ -394,6 +424,10 @@ def publish(root, output, portal, github):
     if (not confirmed or confirmed["draft"] or not portal.exists(m)
             or any(p.name not in final_assets or not github.asset_matches(final_assets[p.name], p) for p in paths)):
         raise ReleaseError("Publication not confirmed; rerun to reconcile without overwriting assets")
+    # A retry of a historical release must not overwrite the current listing.
+    if git(root, "ls-remote", "origin", "refs/heads/main").split()[0] == commit:
+        info = json.loads((output / "info.json").read_text(encoding="utf-8"))
+        portal.sync_listing(info, f"https://github.com/{github.repository}")
     result = (f"Published **{m['tag']}** at `{commit}`.\n\n"
               f"- [GitHub Release](https://github.com/{github.repository}/releases/tag/{m['tag']})\n"
               f"- [Factorio Mod Portal](https://mods.factorio.com/mod/{m['name']})\n")
@@ -414,7 +448,7 @@ def main():
                 raise ReleaseError("Publishing is only permitted from main")
             if not os.environ.get("FACTORIO_API_KEY") or not os.environ.get("GH_TOKEN"):
                 raise ReleaseError("FACTORIO_API_KEY and GH_TOKEN are required")
-            publish(ROOT, args.output.resolve(), Factorio(os.environ["FACTORIO_API_KEY"]),
+            publish(ROOT, args.output.resolve(), Factorio(os.environ["FACTORIO_API_KEY"], os.environ.get("FACTORIO_EDIT_API_KEY")),
                     GitHub(os.environ.get("GITHUB_REPOSITORY", "")))
     except (ReleaseError, OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         message = str(exc) if isinstance(exc, ReleaseError) else type(exc).__name__
