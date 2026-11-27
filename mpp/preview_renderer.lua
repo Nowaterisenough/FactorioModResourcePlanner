@@ -131,7 +131,44 @@ local function artwork(spec,tile,variant)
 	return result
 end
 
-local function topology(draft)
+-- For a fixed prototype and rotation, snapping is monotone on each axis.
+-- The two extreme positions give the exact union bounds for the whole group.
+local function preview_areas(specs,check_obstacles)
+	local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
+	local groups={}
+	for _,spec in ipairs(specs) do
+		local x,y=position(spec.position)
+		x1,y1,x2,y2=math.min(x1,x),math.min(y1,y),math.max(x2,x),math.max(y2,y)
+		if check_obstacles and spec.name=="entity-ghost" and not spec.preview_existing and not spec.preview_blocked then
+			local name,direction=spec.inner_name,spec.direction or N
+			local rotations=groups[name]
+			if not rotations then rotations={};groups[name]=rotations end
+			local bounds=rotations[direction]
+			if bounds then
+				if x<bounds[1] then bounds[1]=x elseif x>bounds[3] then bounds[3]=x end
+				if y<bounds[2] then bounds[2]=y elseif y>bounds[4] then bounds[4]=y end
+			else
+				rotations[direction]={x,y,x,y}
+			end
+		end
+	end
+	local neighbor_area=x1~=math.huge and {{x1-4,y1-4},{x2+4,y2+4}} or nil
+	x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
+	for name,rotations in pairs(groups) do
+		for direction,b in pairs(rotations) do
+			local left,top,right,bottom=obstacles.entity_bounds(name,b[1],b[2],direction)
+			if b[3]~=b[1] or b[4]~=b[2] then
+				local _,_,r,d=obstacles.entity_bounds(name,b[3],b[4],direction)
+				right,bottom=r,d
+			end
+			x1,y1=math.min(x1,left),math.min(y1,top)
+			x2,y2=math.max(x2,right),math.max(y2,bottom)
+		end
+	end
+	return neighbor_area,x1~=math.huge and {{x1,y1},{x2,y2}} or nil
+end
+
+local function topology(draft,neighbor_area)
 	local nodes,ports,shapes={},{},{}
 	local function add(name,pos,direction,kind,mirror)
 		local shape=entity_shape(name)
@@ -158,13 +195,8 @@ local function topology(draft)
 			connections[facing]=true
 		end
 	end
-	local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
-	for _,spec in ipairs(draft.specs) do
-		local x,y=position(spec.position)
-		x1,y1,x2,y2=math.min(x1,x),math.min(y1,y),math.max(x2,x),math.max(y2,y)
-	end
-	if x1~=math.huge then
-		for _,entity in pairs(draft.surface.find_entities_filtered{area={{x1-4,y1-4},{x2+4,y2+4}},
+	if neighbor_area then
+		for _,entity in pairs(draft.surface.find_entities_filtered{area=neighbor_area,
 			type={"transport-belt","underground-belt","splitter","pipe","pipe-to-ground","heat-pipe",
 				"mining-drill","assembling-machine","furnace","storage-tank","entity-ghost"}}) do
 			if entity.valid then
@@ -222,8 +254,8 @@ function renderer.variant(spec,nodes,ports,lookup)
 end
 
 function renderer.begin(draft,choices)
-	local player=game.get_player(draft.player_index)
-	local nodes,ports=topology(draft)
+	local neighbor_area,obstacle_area=preview_areas(draft.specs,obstacles.active(choices))
+	local nodes,ports=topology(draft,neighbor_area)
 	local objects={}
 	-- Handles and their metadata must survive save/load and multiplayer joins together.
 	local previous=draft.sprite_renderings
@@ -236,39 +268,24 @@ function renderer.begin(draft,choices)
 	local allowed=constants.building_buildable_tint or {0.4,1,0.4,1}
 	local blocked=constants.building_not_buildable_tint or {1,0.4,0.4,1}
 	local allowed_key,blocked_key=color_key(allowed),color_key(blocked)
-	local boxes=obstacles.active(choices) and {} or nil
 	return {nodes=nodes,ports=ports,objects=objects,reusable=reusable,entries=entries,retained=retained,
 		styles=styles,previous_styles=previous_styles,allowed=allowed,blocked=blocked,
-		allowed_key=allowed_key,blocked_key=blocked_key,choices=choices,boxes=boxes,flat_boxes=true,next_spec=1,
-		box_next=boxes and 1 or nil,bounds={math.huge,math.huge,-math.huge,-math.huge}}
+		allowed_key=allowed_key,blocked_key=blocked_key,choices=choices,obstacle_area=obstacle_area,next_spec=1}
 end
 
 -- The job contains plain tables and LuaRenderObjects only, so interrupted
 -- rendering can continue after saving/loading without a coroutine or closure.
 function renderer.step(draft,job,limit)
 	if job.box_next then
-		local last=math.min(#draft.specs,job.box_next+(limit or 4096)-1)
-		local b=job.bounds
-		for i=job.box_next,last do
-			local spec=draft.specs[i]
-			if spec.name=="entity-ghost" then
-				local x,y=position(spec.position)
-				local x1,y1,x2,y2=obstacles.entity_bounds(spec.inner_name,x,y,spec.direction)
-				if job.flat_boxes then
-					local k=(i-1)*4
-					job.boxes[k+1],job.boxes[k+2],job.boxes[k+3],job.boxes[k+4]=x1,y1,x2,y2
-				else
-					-- Continue render jobs saved by earlier versions.
-					job.boxes[i]={left_top={x=x1,y=y1},right_bottom={x=x2,y=y2}}
-				end
-				b[1],b[2]=math.min(b[1],x1),math.min(b[2],y1)
-				b[3],b[4]=math.max(b[3],x2),math.max(b[4],y2)
-			end
-		end
-		job.box_next=last+1
-		if last<#draft.specs then return end
-		if b[1]~=math.huge then job.selected_obstacles=obstacles.collect(draft.surface,{{b[1],b[2]},{b[3],b[4]}},nil,job.choices) end
-		job.box_next=nil
+		-- Older saves can resume halfway through building their bounds array.
+		local _,area=preview_areas(draft.specs,true)
+		job.obstacle_area=area
+		job.box_next,job.boxes=nil,nil
+	end
+	if job.obstacle_area then
+		local index=obstacles.collect(draft.surface,job.obstacle_area,nil,job.choices)
+		if next(index.tiles) or #index.boxes>0 then job.selected_obstacles=index end
+		job.obstacle_area=nil
 		if #draft.specs>(limit or 4096) then return end
 	end
 	local player=game.get_player(draft.player_index)
@@ -277,15 +294,9 @@ function renderer.step(draft,job,limit)
 	local styles,previous_styles=job.styles,job.previous_styles
 	local allowed,blocked=job.allowed,job.blocked
 	local allowed_key,blocked_key=job.allowed_key,job.blocked_key
-	local selected_obstacles,boxes=job.selected_obstacles,job.boxes
- local surface,force=draft.surface,player.force
- local can_place_entity=surface.can_place_entity
- local function selected_blocked(i)
-  if not selected_obstacles then return false end
-  if not job.flat_boxes then return obstacles.blocked_box(selected_obstacles,boxes[i]) end
-  local k=(i-1)*4
-  return obstacles.blocked_bounds(selected_obstacles,boxes[k+1],boxes[k+2],boxes[k+3],boxes[k+4])
- end
+	local selected_obstacles=job.selected_obstacles
+	local force=player.force
+	local can_place_entity=draft.surface.can_place_entity
 	local function draw(style,pos,tint)
 		local stored=styles[style.key]
 		if not stored then
@@ -332,7 +343,7 @@ function renderer.step(draft,job,limit)
 		local layers=artwork(spec,tile,variant)
 		local tint=spec.preview_blocked and blocked or allowed
 		if not tile and not spec.preview_blocked and not spec.preview_existing
-			and (selected_blocked(i)
+			and (selected_obstacles and obstacles.blocked_bounds(selected_obstacles,obstacles.entity_bounds(spec.inner_name,x,y,spec.direction))
 			or can_place_entity and not can_place_entity{
 			name=spec.inner_name,position=pos,direction=spec.direction,force=force,
 			build_check_type=defines.build_check_type.blueprint_ghost,forced=true}) then tint=blocked end

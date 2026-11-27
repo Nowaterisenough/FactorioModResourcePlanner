@@ -120,7 +120,7 @@ drawn={}
 local failed=renderer.render(draft,{})
 assert(failed[1].color==prototypes.utility_constants.building_not_buildable_tint,"unconnected but physically placeable belt stays green")
 local obstacles=package.loaded["mpp.obstacles"]
-obstacles.collect=function(_,_,_,choices) assert(choices.avoid_cliffs_choice);return {} end
+obstacles.collect=function(_,_,_,choices) assert(choices.avoid_cliffs_choice);return {tiles={},boxes={{}}} end
 obstacles.blocked_box=function() return true end
 draft.specs[1].preview_blocked=nil
 drawn={}
@@ -308,7 +308,8 @@ local saved_box=obstacles.entity_box
 obstacles.entity_box=function(...)
 	box_queries=box_queries+1;return saved_box(...)
 end
-obstacles.blocked_box=function() return false end
+obstacles.collect=function() return {tiles={},boxes={}} end
+obstacles.blocked_box=function() error("empty obstacle snapshot was probed") end
 draft.surface.can_place_entity=function() placement_queries=placement_queries+1;return placeable end
 draft.specs={{name="entity-ghost",inner_name="miner",position={x=.5,y=.5},direction=N}}
 local clear=reloaded.render(draft,{avoid_cliffs_choice=true})
@@ -322,28 +323,74 @@ local diagnostic=reloaded.render(draft,{avoid_cliffs_choice=true})
 assert(placement_queries==0 and diagnostic[1].color==prototypes.utility_constants.building_not_buildable_tint,
 	"known blocked diagnostics needlessly probe placement or become green")
 cases=cases+3
--- Build collision bounds and artwork in separate batches, reloading the Lua
--- module midway just as Factorio does while the job tables survive in storage.
+-- Reload between artwork batches after the one world scan.
 draft.specs={}
 for i=1,11 do draft.specs[i]={name="entity-ghost",inner_name="belt",direction=N,position={x=i+.5,y=.5}} end
 local expected=reloaded.render(draft,{avoid_cliffs_choice=true})
 local job=reloaded.begin(draft,{avoid_cliffs_choice=true})
-assert(not reloaded.step(draft,job,3) and job.box_next==4,"collision preparation ignored its batch limit")
+assert(not reloaded.step(draft,job,3) and #job.objects==0,"large obstacle scan and rendering ran together")
+assert(not reloaded.step(draft,job,3) and #job.objects==3,"drawing ignored its batch limit")
 package.loaded["mpp.preview_renderer"]=nil
 reloaded=require("mpp.preview_renderer")
 local finished,retained,steps
-steps=1
+steps=2
 repeat finished,retained=reloaded.step(draft,job,3);steps=steps+1 until finished
-assert(steps==8 and #finished==#expected,"incremental rendering skipped or duplicated entities")
+assert(steps==5 and #finished==#expected,"incremental rendering skipped or duplicated entities")
 for i,obj in ipairs(finished) do
  assert(obj==expected[i] and retained[obj.id],"save/load continuation changed ordered sprite reuse")
 end
 cases=cases+3
--- An in-progress job from the previous boxed representation must also resume.
-local legacy=reloaded.begin(draft,{avoid_cliffs_choice=true})
-legacy.flat_boxes=nil
-assert(not reloaded.step(draft,legacy,3) and legacy.boxes[1].left_top,"legacy bounds were not retained")
-repeat finished,retained=reloaded.step(draft,legacy,3) until finished
-for i,obj in ipairs(finished) do assert(obj==expected[i] and retained[obj.id],"legacy render job changed preview") end
-cases=cases+1
+-- Both earlier job formats could be saved after processing only the first entity.
+for _,flat in ipairs{false,true} do
+	local legacy=reloaded.begin(draft,{avoid_cliffs_choice=true})
+	legacy.obstacle_area=nil
+	legacy.box_next,legacy.flat_boxes=2,flat or nil
+	legacy.boxes=flat and {1,0,2,1} or {{left_top={x=1,y=0},right_bottom={x=2,y=1}}}
+	repeat finished,retained=reloaded.step(draft,legacy,3) until finished
+	for i,obj in ipairs(finished) do assert(obj==expected[i] and retained[obj.id],"legacy render job changed preview") end
+	cases=cases+1
+end
+
+-- Compare the scan area against individual collision boxes with mixed sizes,
+-- orientations and fractional positions. Extremes occur on different entities.
+local bounds_calls=0
+local function fixture_bounds(name,x,y,dir)
+	if name=="belt" then return x-.3,y-.3,x+.3,y+.3 end
+	if dir==E then return math.floor(x)+.1,math.floor(y)-2,math.floor(x)+3.9,math.floor(y)+1 end
+	return math.floor(x)-7,math.floor(y)-.4,math.floor(x)+2,math.floor(y)+.4
+end
+obstacles.entity_bounds=function(...)
+	bounds_calls=bounds_calls+1
+	return fixture_bounds(...)
+end
+draft.specs={{name="tile-ghost",inner_name="landfill",position={-200,200}},
+	{name="entity-ghost",inner_name="miner",position={100,100},preview_existing=true},
+	{name="entity-ghost",inner_name="miner",position={-100,-100},preview_blocked=true}}
+local left,top,right,bottom=math.huge,math.huge,-math.huge,-math.huge
+for i=1,30 do
+	local x,y=(i*7)%23-12.25,(i*3)%17-8.75
+	local name,dir=i%3==0 and "belt" or "miner",i%3==1 and E or N
+	draft.specs[#draft.specs+1]={name="entity-ghost",inner_name=name,position={x,y},direction=dir}
+	local x1,y1,x2,y2=fixture_bounds(name,x,y,dir)
+	left,top,right,bottom=math.min(left,x1),math.min(top,y1),math.max(right,x2),math.max(bottom,y2)
+end
+local tile_obstacle={tiles={["0,0"]=true},boxes={}}
+obstacles.collect=function(_,area)
+	assert(area[1][1]==left and area[1][2]==top and area[2][1]==right and area[2][2]==bottom,"incorrect grouped obstacle area")
+	return tile_obstacle
+end
+obstacles.blocked_bounds=function(index,x1,y1,x2,y2)
+	assert(index==tile_obstacle)
+	return x1<1 and x2>0 and y1<1 and y2>0
+end
+job=reloaded.begin(draft,{avoid_cliffs_choice=true})
+assert(bounds_calls<=6,"collision preparation scaled with the number of entities")
+local mixed_obstacles=reloaded.step(draft,job,math.huge)
+for i=4,#draft.specs do
+	local s=draft.specs[i]
+	local x1,y1,x2,y2=fixture_bounds(s.inner_name,s.position[1],s.position[2],s.direction)
+	local hit=x1<1 and x2>0 and y1<1 and y2>0
+	assert(mixed_obstacles[i].color==(hit and job.blocked or job.allowed),"incorrect obstacle tint")
+end
+cases=cases+3
 print("Preview renderer OK: "..cases.." artwork, topology, reuse, invalidation and isolation cases")
