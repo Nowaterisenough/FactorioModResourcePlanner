@@ -214,6 +214,8 @@ class Factorio:
         # must bypass that snapshot, including the check before a retried upload.
         url = f"https://mods.factorio.com/api/mods/{name}/full?release_check={uuid.uuid4().hex}"
         result = self.json(url, headers={"Cache-Control": "no-cache"}, missing_ok=missing_ok)
+        if result and "tags" in result:
+            result["tags"] = sorted(result["tags"])
         if result and result.get("description"):
             result["description"] = result["description"].replace("\r\n", "\n").rstrip("\n")
         return result
@@ -235,12 +237,15 @@ class Factorio:
         if info.get("homepage"):
             wanted["homepage"] = info["homepage"]
         current = self.details(name)
+        wanted["category"] = "utilities"
+        wanted["tags"] = sorted(set(current.get("tags", [])) | {"mining", "logistics", "fluids", "trains", "blueprints"})
         changes = {key: value for key, value in wanted.items() if current.get(key) != value}
         if not changes:
             return
         boundary = uuid.uuid4().hex
         body = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'
-                       for key, value in {"mod": name, **changes}.items()) + f"--{boundary}--\r\n"
+                       for key, values in {"mod": name, **changes}.items()
+                       for value in (values if key == "tags" else [values])) + f"--{boundary}--\r\n"
         response = self.json("https://mods.factorio.com/api/v2/mods/edit_details", body.encode(),
                              {"Authorization": "Bearer " + self.edit_key,
                               "Content-Type": "multipart/form-data; boundary=" + boundary}, operation="listing update")

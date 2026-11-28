@@ -351,8 +351,9 @@ class ReleaseTests(unittest.TestCase):
         info = {"name": "test-mod", "title": "New title", "homepage": "https://example.com/"}
         wanted = {"title": info["title"], "homepage": info["homepage"], "source_url": "https://github.com/test/mod"}
         info["description"] = "矿区规划器简介"
-        wanted.update(summary=info["description"], description="# 矿区规划器\n\n正文")
-        old = dict(wanted, summary="Old summary", description="Old description", faq="Custom FAQ")
+        wanted.update(summary=info["description"], description="# 矿区规划器\n\n正文", category="utilities",
+                      tags=["blueprints", "fluids", "logistics", "mining", "power", "trains"])
+        old = dict(wanted, summary="Old summary", description="Old description", faq="Custom FAQ", tags=["power"])
         with patch.object(client, "details", side_effect=[old, old, wanted, wanted]), patch.object(release.time, "sleep"):
             with patch.object(client, "json", return_value={"success": True}) as post:
                 client.sync_listing(info, wanted["source_url"], wanted["description"] + "\n")
@@ -363,6 +364,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], "Bearer edit-key")
         self.assertIn('name="summary"\r\n\r\n矿区规划器简介'.encode(), body)
         self.assertIn('name="description"\r\n\r\n# 矿区规划器\n\n正文'.encode(), body)
+        self.assertEqual(body.count(b'name="tags"'), len(wanted["tags"]))
+        for tag in wanted["tags"]:
+            self.assertIn(f'name="tags"\r\n\r\n{tag}\r\n'.encode(), body)
         self.assertNotIn(b'name="faq"', body)
         self.assertNotIn(b'name="homepage"', body)
 

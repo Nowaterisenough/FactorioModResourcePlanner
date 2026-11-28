@@ -5,8 +5,7 @@
   "author": "Nowaterisenough; original mining planner by Rimbas; oil planner by Coppermine",
   "factorio_version": "2.1",
   "dependencies": [
-    "base >= 2.1.0",
-    "! resource-outpost-planner"
+    "base >= 2.1.0"
   ],
   "homepage": "https://github.com/Nowaterisenough/FactorioModResourcePlanner",
   "description": "矿区规划器可预览矿区、油田和火车装货站布局，调整传送带、管道和供电后，一键放置建设蓝图。Resource Planner lets you preview mining patches, oil outposts and train loading stations. Adjust belts, pipes and power, then apply the plan to place construction ghosts."
