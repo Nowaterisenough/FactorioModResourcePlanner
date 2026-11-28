@@ -34,8 +34,8 @@ class Portal:
             raise release.ReleaseError("Different portal contents")
         return self.uploaded is not None
 
-    def sync_listing(self, info, source_url):
-        self.listing = (info["title"], source_url)
+    def sync_listing(self, info, source_url, description):
+        self.listing = (info["title"], source_url, description)
 
     def authorize_upload(self, manifest):
         if self.invalid_key:
@@ -92,6 +92,8 @@ class ReleaseTests(unittest.TestCase):
         self.info = {"name": "test-mod", "version": "1.2.3", "title": "Test mod", "factorio_version": "2.0"}
         (self.root / "info.json").write_text(json.dumps(self.info, indent=2) + "\n")
         (self.root / "changelog.txt").write_text(changelog("1.2.3"))
+        (self.root / "docs").mkdir()
+        (self.root / "docs/mod_portal_description.md").write_text("# 中文介绍\n")
         (self.root / "control.lua").write_text("-- initial source\n")
         (self.root / "gui").mkdir()
         (self.root / "gui/main.lua").write_text("return {}\n")
@@ -195,7 +197,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(self.events.index("github-draft"), self.events.index("portal-upload"))
         self.assertLess(self.events.index("portal-upload"), self.events.index("github-publish"))
         self.retry_checkout()
-        self.assertEqual(self.portal.listing, ("Test mod", "https://github.com/test/mod"))
+        self.assertEqual(self.portal.listing, ("Test mod", "https://github.com/test/mod", "# 中文介绍\n"))
         events = list(self.events)
         self.publish()
         self.assertEqual(events, self.events)
@@ -324,21 +326,24 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(release.parse.parse_qs(url.query).get("release_check"))
             self.assertEqual(call.kwargs["headers"]["Cache-Control"], "no-cache")
 
-    def test_listing_update_preserves_unrelated_fields_and_rechecks_public_title(self):
+    def test_listing_update_preserves_unrelated_fields_and_rechecks_public_copy(self):
         client = release.Factorio("upload-key", "edit-key")
         info = {"name": "test-mod", "title": "New title", "homepage": "https://example.com/"}
         wanted = {"title": info["title"], "homepage": info["homepage"], "source_url": "https://github.com/test/mod"}
-        old = dict(wanted, title="Old title", description="custom portal description")
+        info["description"] = "矿区规划器简介"
+        wanted.update(summary=info["description"], description="# 矿区规划器\n\n正文")
+        old = dict(wanted, summary="Old summary", description="Old description", faq="Custom FAQ")
         with patch.object(client, "details", side_effect=[old, old, wanted, wanted]), patch.object(release.time, "sleep"):
             with patch.object(client, "json", return_value={"success": True}) as post:
-                client.sync_listing(info, wanted["source_url"])
-                client.sync_listing(info, wanted["source_url"])
+                client.sync_listing(info, wanted["source_url"], wanted["description"] + "\n")
+                client.sync_listing(info, wanted["source_url"], wanted["description"] + "\n")
         post.assert_called_once()
         url, body, headers = post.call_args.args
         self.assertEqual(url, "https://mods.factorio.com/api/v2/mods/edit_details")
         self.assertEqual(headers["Authorization"], "Bearer edit-key")
-        self.assertIn(b'name="title"\r\n\r\nNew title', body)
-        self.assertNotIn(b'name="description"', body)
+        self.assertIn('name="summary"\r\n\r\n矿区规划器简介'.encode(), body)
+        self.assertIn('name="description"\r\n\r\n# 矿区规划器\n\n正文'.encode(), body)
+        self.assertNotIn(b'name="faq"', body)
         self.assertNotIn(b'name="homepage"', body)
 
     def test_upload_waits_for_delayed_portal_visibility_without_reuploading(self):

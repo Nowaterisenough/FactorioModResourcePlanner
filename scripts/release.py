@@ -206,7 +206,10 @@ class Factorio:
         # This endpoint is publicly cached for up to 15 minutes. Each verification
         # must bypass that snapshot, including the check before a retried upload.
         url = f"https://mods.factorio.com/api/mods/{name}/full?release_check={uuid.uuid4().hex}"
-        return self.json(url, headers={"Cache-Control": "no-cache"})
+        result = self.json(url, headers={"Cache-Control": "no-cache"})
+        if result.get("description"):
+            result["description"] = result["description"].replace("\r\n", "\n").rstrip("\n")
+        return result
 
     def exists(self, m):
         result = self.details(m["name"])
@@ -215,9 +218,10 @@ class Factorio:
             raise ReleaseError("Factorio version already exists with different contents; refusing to overwrite")
         return release is not None
 
-    def sync_listing(self, info, source_url):
+    def sync_listing(self, info, source_url, description):
         name = info["name"]
-        wanted = {"title": info["title"], "source_url": source_url}
+        wanted = {"title": info["title"], "source_url": source_url,
+                  "summary": info["description"], "description": description.rstrip("\n")}
         if info.get("homepage"):
             wanted["homepage"] = info["homepage"]
         current = self.details(name)
@@ -427,7 +431,8 @@ def publish(root, output, portal, github):
     # A retry of a historical release must not overwrite the current listing.
     if git(root, "ls-remote", "origin", "refs/heads/main").split()[0] == commit:
         info = json.loads((output / "info.json").read_text(encoding="utf-8"))
-        portal.sync_listing(info, f"https://github.com/{github.repository}")
+        description = (root / "docs/mod_portal_description.md").read_text(encoding="utf-8")
+        portal.sync_listing(info, f"https://github.com/{github.repository}", description)
     result = (f"Published **{m['tag']}** at `{commit}`.\n\n"
               f"- [GitHub Release](https://github.com/{github.repository}/releases/tag/{m['tag']})\n"
               f"- [Factorio Mod Portal](https://mods.factorio.com/mod/{m['name']})\n")
