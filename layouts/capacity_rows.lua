@@ -68,41 +68,62 @@ function layout:initialize_capacity_layout(state)
 	return "initialize_grid"
 end
 
-function layout:_placement_attempt(state,attempt)
+function layout:_placement_attempt(state,attempt,rank_only)
 	local M,C=state.miner,state.coords
+	-- The default score uses only density, bounds and the first row/column.
+	-- Coverage scoring and debug exports need the full per-miner statistics.
+	local count_only=rank_only and not state.coverage_choice and not state.debug_dump
 	local miners,postponed,lanes={},{},{}
 	local H=common.init_heuristic_values()
 	local sx,sy=attempt[1],attempt[2]
 	local bx,by,b2x,b2y=math.huge,math.huge,-math.huge,-math.huge
 	local heuristic=self:_get_miner_placement_heuristic(state)
-	local line,price=1,0
-	-- Poles and lamps share the belt corridor; only a failed crossing uses a separate row.
+	local stagger=not state._capacity_tight_big and not state._beacon_rows and not state._capacity_fluid and M.size>=5
+	local line,visited,drills=1,0,0
+	local first_row,first_column=false,false
 	local y=sy
 	while y<=C.th+M.size-1 do
-		local stagger=not state._capacity_tight_big and not state._beacon_rows and not state._capacity_fluid and M.size>=5
 		local row_x=sx+(stagger and line%2==0 and floor(M.size/2) or 0)
-		lanes[line]={y=y,row_index=line,start_x=row_x}
+		local direction=state._capacity_tight_big and line%2==0 and N or S
+		if not count_only then lanes[line]={y=y,row_index=line,start_x=row_x} end
 		local column=1
-		local x=row_x
-		while x<=C.tw+M.size do
-			local tile=state.grid:get_tile(x,y)
-			price=price+M.area
+		local row=state.grid[y]
+		for x=row_x,C.tw+M.size,state.miner_stride do
+			local tile=row and row[x]
 			if tile and not tile.forbidden and tile.neighbors_outer>0 then
-				local miner={x=x,y=y,origin_x=x+M.x,origin_y=y+M.y,tile=tile,line=line,column=column,direction=state._capacity_tight_big and line%2==0 and N or S}
-				if heuristic(tile) then
-					miners[#miners+1]=miner
-					common.add_heuristic_values(H,M,tile)
+				local placed=heuristic(tile)
+				if placed then
 					bx,by,b2x,b2y=min(bx,x-1),min(by,y-1),max(b2x,x+M.size-1),max(b2y,y+M.size-1)
-				else postponed[#postponed+1]=miner end
+					if count_only then
+						drills=drills+1
+						H.inner_neighbor_sum=H.inner_neighbor_sum+tile.neighbors_inner
+						H.outer_neighbor_sum=H.outer_neighbor_sum+tile.neighbors_outer
+						first_row=first_row or line==1
+						first_column=first_column or column==1
+					else
+						common.add_heuristic_values(H,M,tile)
+					end
+				end
+				if not count_only then
+					local list=placed and miners or postponed
+					list[#list+1]={x=x,y=y,origin_x=x+M.x,origin_y=y+M.y,tile=tile,line=line,column=column,direction=direction}
+				end
 			end
 			column=column+1
-			x=row_x+column_offset(state,column)
 		end
+		visited=visited+column-1
 		y=y+M.size+row_gap(state,line)+(state._capacity_separate_power and 1 or 0)
 		line=line+1
 	end
-	local result={sx=sx,sy=sy,bx=bx,by=by,b2x=b2x,b2y=b2y,miners=miners,postponed=postponed,
-		lane_layout=lanes,heuristics=H,price=price,heuristic_score=0}
+	local result={sx=sx,sy=sy,bx=bx,by=by,b2x=b2x,b2y=b2y,heuristics=H,price=visited*M.area,heuristic_score=0}
+	if count_only then
+		-- Counting probes has fixed cost regardless of the mining radius.
+		result.price=visited*4
+		common.layout_density(result,H,C,drills,line-1)
+		H.penalty=(drills==0 and 1 or 0)+(first_row and 0 or 1)+(first_column and 0 or 1)
+		return result
+	end
+	result.miners,result.postponed,result.lane_layout=miners,postponed,lanes
 	common.finalize_heuristic_values(result,H,C)
 	return result
 end

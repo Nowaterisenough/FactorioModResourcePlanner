@@ -161,14 +161,10 @@ function common.add_heuristic_values(H, M, tile, postponed)
 	if postponed then H.postponed_count = H.postponed_count + 1 end
 end
 
----@param attempt PlacementAttempt
----@param block HeuristicsBlock
----@param coords Coords
-function common.finalize_heuristic_values(attempt, block, coords)
-	local count = block.drill_count
-	local biggest = block.biggest_resource
-	block.drill_count = #attempt.miners
-	block.lane_count = #attempt.lane_layout
+-- Shared score inputs for both a counted candidate and a fully placed layout.
+function common.layout_density(attempt, block, coords, drills, lanes)
+	block.drill_count = drills
+	block.lane_count = lanes
 	block.inner_density = block.inner_neighbor_sum / block.drill_count
 	block.outer_density = block.outer_neighbor_sum / block.drill_count
 	
@@ -180,6 +176,15 @@ function common.finalize_heuristic_values(attempt, block, coords)
 	local x = centricity(attempt.bx, attempt.b2x, coords.w)
 	local y = centricity(attempt.by, attempt.b2y, coords.h)
 	block.centricity = (x * x + y * y) ^ 0.5
+end
+
+---@param attempt PlacementAttempt
+---@param block HeuristicsBlock
+---@param coords Coords
+function common.finalize_heuristic_values(attempt, block, coords)
+	local count = block.drill_count
+	local biggest = block.biggest_resource
+	common.layout_density(attempt, block, coords, #attempt.miners, #attempt.lane_layout)
 
 	local resource_sum_deviation, resource_sum_avg = 0, block.resource_sum / biggest / count
 	local outer_sum_deviation, outer_sum_avg = 0, block.outer_neighbor_sum / biggest / count

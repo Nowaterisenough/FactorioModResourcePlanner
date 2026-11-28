@@ -29,6 +29,51 @@ check(not capacity.valid_range(0,nil),"empty maximum accepted")
 for _,range in ipairs{{0,1},{0.8,1.1},{1,1},{0.25,0.9},{0,100}} do
 	check(capacity.valid_range(range[1],range[2]),"valid range rejected")
 end
+-- Compare candidate ranking with full placement, including empty offsets,
+-- staggered drills, forbidden cells and nonuniform belt corridors.
+do
+	local common=require("layouts.common")
+	local candidate_state={coords={tw=24,th=22,w=24,h=22},miner_stride=5,_capacity_gap=1,
+		_capacity_row_gaps={2,1,1},miner={size=5,size_sq=25,area=9,area_sq=81,x=2,y=2},grid={}}
+	for y=-5,30 do
+		local row={};candidate_state.grid[y]=row
+		for x=-5,30 do
+			local inner=(x*x+3*y)%24
+			row[x]={x=x,y=y,amount=50,neighbors_inner=inner,neighbors_outer=inner+8,neighbors_amount=400,
+				convolve_outer=6,convolve_inner=3,forbidden=x<3 or y<2}
+		end
+	end
+	local score=layout:_get_layout_heuristic(candidate_state)
+	for _,tight in ipairs{true,false} do
+		candidate_state._capacity_tight_big=tight
+		for _,offset in ipairs{{1,1},{-2,-1},{4,6},{2,25},{40,40}} do
+			local ranked=layout:_placement_attempt(candidate_state,offset,true)
+			local placed=layout:_placement_attempt(candidate_state,offset)
+			check(ranked.miners==nil and ranked.heuristics.drill_count==#placed.miners,"ranking retained miners or changed count")
+			check(ranked.heuristics.penalty==placed.heuristics.penalty,"ranked edge penalty changed")
+			local a,b=score(ranked.heuristics),score(placed.heuristics)
+			check(a==b or a~=a and b~=b,"capacity candidate score changed")
+		end
+	end
+	local offset={1,1}
+	candidate_state.attempts={offset,offset};candidate_state.attempt_index=2;candidate_state.performance_scaling=1
+	local ranked=layout:_placement_attempt(candidate_state,offset,true);ranked.index=2;ranked.heuristic_score=score(ranked.heuristics)
+	candidate_state.saved_attempts={{},ranked}
+	local before=common.process_postponed
+	common.process_postponed=function(_,attempt,miners,postponed)
+		check(#miners>0 and #postponed>0 and attempt.lane_layout[1].y==1,"fallback did not restore full placement")
+		return 1
+	end
+	check(layout:layout_attempts_fallback(candidate_state)=="prepare_miner_layout","fallback did not select second candidate")
+	common.process_postponed=before
+	check(candidate_state.best_attempt.index==2 and candidate_state.best_attempt.heuristic_score==ranked.heuristic_score,"expanded candidate lost rank")
+	for _,option in ipairs{"debug_dump","coverage_choice"} do
+		candidate_state[option]=true
+		local full=layout:_placement_attempt(candidate_state,offset,true)
+		check(full.miners and full.heuristics.resource_sum_deviation,"detailed scoring lost full placement")
+		candidate_state[option]=nil
+	end
+end
 local old={belt_merge_choice=false,belt_capacity_choice=true,belt_overflow_percent_choice=10}
 capacity.migrate_choices(old)
 check(old.belt_merge_choice and old.belt_capacity_choice==nil and old.belt_overflow_percent_choice==nil,"legacy split toggle not unified")

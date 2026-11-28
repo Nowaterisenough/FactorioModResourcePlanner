@@ -593,6 +593,19 @@ function layout:get_post_attempts_callback(state)
 	return "prepare_miner_layout"
 end
 
+-- Expand a ranked candidate only when evaluating its actual ore coverage.
+-- Layouts and older saves that already hold miner records need no second pass.
+local function placed_attempt(layout,state,rank)
+	local attempt=state.saved_attempts[rank]
+	if not attempt.miners then
+		local placed=layout:_placement_attempt(state,state.attempts[attempt.index])
+		placed.index,placed.heuristic_score=attempt.index,attempt.heuristic_score
+		state.saved_attempts[rank]=placed
+		return placed
+	end
+	return attempt
+end
+
 ---@param self SimpleLayout
 ---@param state SimpleState
 ---@return CallbackState
@@ -607,7 +620,7 @@ function layout:layout_attempts(state)
 	state.saved_attempts = saved_attempts
 	if state.attempt_index == 1 then
 		local attempt_state = state.attempts[state.attempt_index]
-		local current_attempt = self:_placement_attempt(state, attempt_state)
+		local current_attempt = self:_placement_attempt(state, attempt_state, true)
 		local current_attempt_score = layout_heuristic(current_attempt.heuristics, M, C)
 		current_attempt.heuristic_score = current_attempt_score
 		current_attempt.index = state.attempt_index
@@ -629,7 +642,7 @@ function layout:layout_attempts(state)
 	
 	while state.attempt_index <= attempt_count do
 		local attempt_state = state.attempts[state.attempt_index]
-		local current_attempt = self:_placement_attempt(state, attempt_state)
+		local current_attempt = self:_placement_attempt(state, attempt_state, true)
 		local current_attempt_score = layout_heuristic(current_attempt.heuristics, M, C)
 		current_attempt.index = state.attempt_index
 		current_attempt.heuristic_score = current_attempt_score
@@ -659,7 +672,7 @@ function layout:layout_attempts(state)
 		-- table_sort(saved_attempts, function(a, b) return a.heuristic_score < b.heuristic_score end) -- we minimizing a value
 		table_sort(saved_attempts, function(a, b) return a.heuristic_score > b.heuristic_score end) -- maximize a value
 		
-		local attempt = saved_attempts[1]
+		local attempt = placed_attempt(self,state,1)
 				
 		if state.debug_dump ~= true then
 			common.process_postponed(state, attempt, attempt.miners, attempt.postponed)
@@ -691,7 +704,7 @@ end
 function layout:layout_attempts_fallback(state)
 	local attempt_index = state.attempt_index or 2
 	local attempt_count = #state.saved_attempts
-	local attempt = state.saved_attempts[attempt_index]
+	local attempt
 	local attempts_done = 0
 	
 	local saved_attempts = state.saved_attempts
@@ -719,6 +732,7 @@ function layout:layout_attempts_fallback(state)
 	
 	local budget, cost = 12345 * state.performance_scaling, 0
 	while cost < budget and attempt_index <= attempt_count do
+		attempt = placed_attempt(self,state,attempt_index)
 		local price
 		if state.debug_dump ~= true then
 			price = common.process_postponed(state, attempt, attempt.miners, attempt.postponed)
@@ -732,7 +746,6 @@ function layout:layout_attempts_fallback(state)
 		
 		attempt_index = attempt_index + 1
 		state.attempt_index = attempt_index
-		attempt = state.saved_attempts[attempt_index]
 		
 		attempts_done = attempts_done + 1
 		local remainder = budget - cost
