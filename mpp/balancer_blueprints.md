@@ -5,7 +5,7 @@ blueprints. Its primary source is the user's exported `1-128` balancer book,
 received on 2026-10-10. The original export's SHA-256 (without trailing newline)
 is `3132efb1470623bf30e2088a4c4a89714598acc657e29952a8a7383e30bd377f`.
 The unchanged 72 blueprints with 1..8 inputs and outputs are retained in
-`tests/fixtures/balancers/user-1-8.txt`. They cover 62 count pairs; the omitted
+`tests/fixtures/balancers/user_1_8.txt`. They cover 62 count pairs; the omitted
 1-to-2 and 2-to-1 pairs are literal single-splitter templates in the importer.
 
 The matrix uses only the exact input/output cell. Variants from the supplied
@@ -26,7 +26,7 @@ updated by Dogmai in the August 2024 balancer book.
 - Source revision: `e48a9d7628b2a80306890a4b359b1cd7629e46b4`
 
 The seven original compatibility blueprints are retained in
-`tests/fixtures/balancers/tier-compatibility.txt`: `5_6_yellow`, `5_7_yellow`,
+`tests/fixtures/balancers/tier_compatibility.txt`: `5_6_yellow`, `5_7_yellow`,
 `6_6_alt_yellow`, `7_8_alt_yellow`, `8_5_alt_yellow`, `8_8`,
 and `8_7_alt_yellow`. Despite its name, `8_7_alt_yellow` has a six-tile
 underground span and requires red belts. The primary book always takes
@@ -52,15 +52,15 @@ direct template use a standard square reference with merging or feedback.
 Regenerate the fixed matrix from the checked-in sources with:
 
 ```sh
-python3 scripts/import-balancer-matrix.py
-python3 tests/balancer-import.py
+python3 scripts/import_balancer_matrix.py
+python3 tests/balancer_import.py
 ```
 
 Run the native Factorio test (isolated temporary mod directory, read-only input
 save; does not affect a running game or server) with:
 
 ```sh
-python3 scripts/test-balancer-matrix.py --factorio /path/to/factorio --save /path/to/save.zip
+python3 scripts/test_balancer_matrix.py --factorio /path/to/factorio --save /path/to/save.zip
 ```
 
 It checks physical placement and underground connections, actual mining-output
@@ -69,11 +69,11 @@ and each input lane separately. It also round-trips splitter filters through
 preview, construction ghosts, revival and rotated/mirrored station cursor
 blueprints. Compact source templates retain their original throughput limits;
 this test does not assert throughput-unlimited behavior. The whole-belt graph test in
-`tests/output-balancer.lua` additionally checks template fidelity and larger
+`tests/output_balancer.lua` additionally checks template fidelity and larger
 adapters; lane-specific circuits are covered by the native test.
 
 Regenerate the legacy larger-layout collection with:
 
 ```sh
-python3 scripts/import-balancer-blueprints.py --book /path/to/blueprint-book-balancers-2024-august.txt
+python3 scripts/import_balancer_blueprints.py --book /path/to/blueprint-book-balancers-2024-august.txt
 ```

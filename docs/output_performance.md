@@ -43,13 +43,13 @@ Each run uses its own mod, configuration, save and data directories. Benchmark
 instrumentation is excluded from release packages.
 
 ```sh
-python3 scripts/benchmark-output.py \
+python3 scripts/benchmark_output.py \
   --factorio /path/to/factorio \
   --save /path/to/test-save.zip \
   --ref c07c493 \
   --output dist/performance
 
-python3 scripts/benchmark-output.py \
+python3 scripts/benchmark_output.py \
   --factorio /path/to/factorio \
   --save /path/to/test-save.zip \
   --output dist/performance
@@ -102,13 +102,13 @@ The benchmark now supports `--scenario large` and `--scenario apply`; the defaul
 `--scenario outputs` keeps the original ten cases. For example:
 
 ```sh
-python3 scripts/benchmark-output.py --factorio /path/to/factorio \
+python3 scripts/benchmark_output.py --factorio /path/to/factorio \
   --save /path/to/test-save.zip --scenario large --ref v1.9.7
-python3 scripts/benchmark-output.py --factorio /path/to/factorio \
+python3 scripts/benchmark_output.py --factorio /path/to/factorio \
   --save /path/to/test-save.zip --scenario large
-python3 scripts/benchmark-output.py --factorio /path/to/factorio \
+python3 scripts/benchmark_output.py --factorio /path/to/factorio \
   --save /path/to/test-save.zip --scenario apply --ref v1.9.7
-python3 scripts/benchmark-output.py --factorio /path/to/factorio \
+python3 scripts/benchmark_output.py --factorio /path/to/factorio \
   --save /path/to/test-save.zip --scenario apply
 ```
 
@@ -117,7 +117,7 @@ or applied construction plan. All 25 measured final-version snapshots match
 the baseline entity names, positions, directions, underground types, priorities,
 filters and blocked flags. Applied stations retain all 1201 entities.
 
-Regression coverage includes `tests/preview-lifecycle.lua` for successful
+Regression coverage includes `tests/preview_lifecycle.lua` for successful
 handoff, retained overlays, cleanup, failed validation, failed build preparation
 and stale results; obstacle tests retain 201 exact collision comparisons plus
 type/ownership checks; renderer tests cover cached missing sprites and live
@@ -255,7 +255,7 @@ ready/entity/tick observations. Full data is in
 `dist/performance-round3-20261011/comparison-final.json` and
 `dist/performance-round3-20261011/comparison-timing.json`.
 
-All standalone Lua suites pass. `tests/belt-search.lua` adds 108 cases, including
+All standalone Lua suites pass. `tests/belt_search.lua` adds 108 cases, including
 an independent Dijkstra cost/reachability oracle, weighted detours, negative and
 fractional coordinates, deterministic ties, changing passability/congestion
 between searches, zero/exhausted budgets and coincident endpoint restrictions.
@@ -263,9 +263,9 @@ The existing 212 route/preview cases and native station preview/Apply/Undo workf
 also pass.
 
 ```sh
-python3 scripts/benchmark-output.py --factorio /path/to/factorio \
+python3 scripts/benchmark_output.py --factorio /path/to/factorio \
   --save /path/to/test-save.zip --scenario outputs --ref BASELINE_REF --timing-only
-python3 scripts/benchmark-output.py --factorio /path/to/factorio \
+python3 scripts/benchmark_output.py --factorio /path/to/factorio \
   --save /path/to/test-save.zip --scenario outputs --timing-only
 ```
 
@@ -646,12 +646,12 @@ checks five mining-input invalidations against forced full replans, and verifies
 preview/Apply parity plus complete Undo. Standalone tests cover cache ownership,
 failure diagnostics, depleted/moved resources, research, terrain and tail trimming.
 
-Reproduce the timing and snapshot checks using `scripts/benchmark-output.py`
+Reproduce the timing and snapshot checks using `scripts/benchmark_output.py`
 with `--scenario load`, `--ref v1.10.0` for the baseline, and optionally
 `--timing-only`. The native persistence test is:
 
 ```sh
-python3 scripts/test-preview-output-cache.py --factorio /path/to/factorio \
+python3 scripts/test_preview_output_cache.py --factorio /path/to/factorio \
   --data /path/to/factorio/data --save /path/to/fixture.zip \
   --output dist/output-cache-checks
 ```
@@ -709,7 +709,7 @@ and entity counts match the previous cache implementation. The separate native
 save/reload test also passes invalidation, forced-full-plan parity, Apply and Undo.
 
 To compare an unpublished baseline, first keep its installable archive and pass
-`--package /path/to/baseline.zip` to `scripts/benchmark-output.py`. Use
+`--package /path/to/baseline.zip` to `scripts/benchmark_output.py`. Use
 `--scenario load-repeat --timing-only` for repeated-placement timing; omit
 `--timing-only` to record geometry and sprite-order snapshots. `--package` and
 `--ref` are mutually exclusive. Detailed samples are retained under
@@ -778,7 +778,7 @@ Validation:
 Evidence: `dist/output-latency-20261028/final-results.json`, `summary.json`,
 `final/`, `native-cache/` and `native-placement/`.
 
-Reproduce with `scripts/benchmark-output.py --scenario load-repeat` and
+Reproduce with `scripts/benchmark_output.py --scenario load-repeat` and
 `--scenario load-output-only`, supplying the Factorio binary, data and save paths
 as above. Add `--package /path/to/baseline.zip` for the baseline.
 
@@ -833,7 +833,7 @@ rendering and garbage collection can still cause visible stalls, particularly
 when rotating such a large output; this change does not make every placement
 instantaneous.
 
-Reproduce with `scripts/benchmark-output.py --scenario dense-repeat --timing-only`,
+Reproduce with `scripts/benchmark_output.py --scenario dense-repeat --timing-only`,
 passing `--package dist/performance-dense-20261029/baseline.zip` for the baseline.
 Omit `--timing-only` for entity, sprite and drawing-order comparisons. The `fill`
 scenario additionally exercises water, lava and oil-ocean output construction.
@@ -915,7 +915,7 @@ Correctness checks:
 - Search, station loading/underground pairs, balancer flow, obstacles, preview
   cache/rendering/lifecycle, terrain, rail artwork and throughput suites pass.
 
-Reproduce with `scripts/benchmark-output.py --scenario dense-station`, adding
+Reproduce with `scripts/benchmark_output.py --scenario dense-station`, adding
 `--timing-only` for timing or `--package /path/to/baseline.zip` for comparison.
 Reports and runtime digests are in `dist/performance-station-20261029/summary.json`.
 

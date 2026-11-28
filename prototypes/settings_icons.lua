@@ -1,6 +1,6 @@
 local graphics = "__resource-outpost-planner__/graphics/"
 
--- Columns follow render-settings-icons.py. Native backgrounds indicate selection.
+-- Columns follow render_settings_icons.py. Native backgrounds indicate selection.
 local names = {
 	"ore_filtering", "avoid_water", "avoid_cliffs", "belt_planner", "belt_merge",
 	"module", "lamp", "pipe", "deconstruction", "landfill", "coverage", "start",
@@ -15,7 +15,7 @@ for column, name in ipairs(names) do
 		sprites[#sprites + 1] = {
 			type = "sprite",
 			name = "mpp_setting_"..name..suffix,
-			filename = graphics.."settings-icons.png",
+			filename = graphics.."settings_icons.png",
 			size = 64,
 			x = (column - 1) * 64,
 			y = 0,

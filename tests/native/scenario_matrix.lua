@@ -1,4 +1,4 @@
--- Native terrain/obstruction matrix. Run scripts/test-placement.py --suite scenario-matrix.
+-- Native terrain/obstruction matrix. Run scripts/test_placement.py --suite scenario-matrix.
 local matrix_terrain=require("mpp.terrain")
 local matrix_obstacles=require("mpp.obstacles")
 local matrix_output=require("mpp.output_preview")

@@ -1,4 +1,4 @@
--- Normalized Raynquist/Dogmai blueprint data; see BALANCER_BLUEPRINTS.md.
+-- Normalized Raynquist/Dogmai blueprint data; see balancer_blueprints.md.
 return {
 	{label="1_3_tu",n=1,m=3,reach=0,tu=true,
 		inputs={{2,-1}},

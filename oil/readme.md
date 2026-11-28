@@ -2,12 +2,12 @@
 
 The planning engine in `vendor/planner.lua` and its helpers in `vendor/common.lua`
 come from Oil Outpost Planner 1.7.0 by Coppermine, distributed under the MIT
-license retained in `vendor/LICENSE`.
+license retained in `vendor/license`.
 
 Source package: `OilOutpostPlanner_1.7.0.zip` from the installed Factorio mod library.
 Upstream mod page: https://mods.factorio.com/mod/OilOutpostPlanner
 
-The integration adds a fluid-resource layout to Resource Outpost Planner's existing
+The integration adds a fluid-resource layout to Resource Planner's existing
 selection tool, settings window, task queue and undo control. It retains upstream
 pumpjack orientation, regular/underground pipe routing, electric pole coverage,
 beacon placement, heat pipes, landfill and quality support. Oil Outpost Planner

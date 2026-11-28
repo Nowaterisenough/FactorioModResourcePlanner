@@ -36,8 +36,8 @@ Actions → **Release** → **Run workflow**，保留默认 `dry_run=true`，可
 本地检查与预演：
 
 ```sh
-python -m pip install -r requirements-dev.txt
-python scripts/check-release.py
+python -m pip install -r requirements_dev.txt
+python scripts/check_release.py
 python scripts/release.py prepare --output dist/release-preview
 ```
 

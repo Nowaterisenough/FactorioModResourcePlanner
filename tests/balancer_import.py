@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("matrix", ROOT / "scripts/import-balancer-matrix.py")
+spec = importlib.util.spec_from_file_location("matrix", ROOT / "scripts/import_balancer_matrix.py")
 matrix = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(matrix)
 
@@ -16,7 +16,7 @@ spec.loader.exec_module(matrix)
 class MatrixImport(unittest.TestCase):
     def test_original_entities_survive_normalization(self):
         counts = set()
-        for path, direction in (("user-1-8.txt", 0), ("tier-compatibility.txt", 8)):
+        for path, direction in (("user_1_8.txt", 0), ("tier_compatibility.txt", 8)):
             for blueprint in matrix.walk(matrix.read_book(ROOT / "tests/fixtures/balancers" / path)):
                 layout = matrix.normalize(blueprint, direction)
                 self.assertEqual(len(blueprint["entities"]), len(layout["specs"]))
@@ -39,7 +39,7 @@ class MatrixImport(unittest.TestCase):
     def test_checked_in_data_is_reproducible(self):
         with tempfile.TemporaryDirectory() as directory:
             generated = Path(directory) / "matrix.lua"
-            subprocess.run([sys.executable, str(ROOT / "scripts/import-balancer-matrix.py"), "--output", str(generated)], check=True)
+            subprocess.run([sys.executable, str(ROOT / "scripts/import_balancer_matrix.py"), "--output", str(generated)], check=True)
             self.assertEqual(generated.read_bytes(), (ROOT / "mpp/balancer_matrix.lua").read_bytes())
 
 

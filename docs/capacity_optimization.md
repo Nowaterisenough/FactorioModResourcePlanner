@@ -1,6 +1,6 @@
 # 大矿机容量布局与性能优化（2026-10-28）
 
-> 后续大矿机密度规则见 [大矿机原生验证](large-mine-validation.md)。下文为早期优化记录；大矿机“紧凑”布局关闭自动并带／分带时最多一格，开启后最多两格并使用地下旁路，为分带行保留两个独立出口；产量足够时最多四组接料分别填入两条带的两侧，不再采用加宽回退。小矿机保持原规则。
+> 后续大矿机密度规则见 [大矿机原生验证](large_mine_validation.md)。下文为早期优化记录；大矿机“紧凑”布局关闭自动并带／分带时最多一格，开启后最多两格并使用地下旁路，为分带行保留两个独立出口；产量足够时最多四组接料分别填入两条带的两侧，不再采用加宽回退。小矿机保持原规则。
 
 测试环境：本机 Factorio 2.1，独立复制存档及独立模组目录。原始测试存档不变。
 基线是本轮优化开始前的工作区打包结果，包含当时尚未提交的界面和清障修改，
@@ -61,25 +61,25 @@
 ## 复现
 
 ```sh
-python3 scripts/test-belt-capacity.py \
+python3 scripts/test_belt_capacity.py \
   --factorio /path/to/factorio --data /path/to/data --save /path/to/test-save.zip
 
 # 用同一测试夹具测指定基线包的前 28 个场景。
-python3 scripts/test-belt-capacity.py \
+python3 scripts/test_belt_capacity.py \
   --factorio /path/to/factorio --data /path/to/data --save /path/to/test-save.zip \
   --package /path/to/baseline.zip --cases 28
 
 # 检查不复用网格时的结果。
-python3 scripts/test-belt-capacity.py \
+python3 scripts/test_belt_capacity.py \
   --factorio /path/to/factorio --data /path/to/data --save /path/to/test-save.zip \
   --fresh-grid
 
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/data --save /path/to/test-save.zip \
   --scene capacity --output dist/capacity-visual
 
 # 供电覆盖图：蓝框是原生供电范围，绿框是矿机碰撞箱。
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/data --save /path/to/test-save.zip \
   --scene capacity --power-coverage --output dist/capacity-power
 ```

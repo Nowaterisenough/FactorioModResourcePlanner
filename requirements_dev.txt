@@ -1,0 +1,2 @@
+# Lua 5.2 is selected explicitly by scripts/check_release.py.
+lupa==2.8

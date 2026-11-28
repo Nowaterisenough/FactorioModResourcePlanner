@@ -57,7 +57,10 @@ def main():
     if args.package:
         archive = args.package.resolve()
     else:
-        subprocess.run([sys.executable, str(source / "scripts/package-mod.py"), "--output", str(package_dir)],
+        packager = source / "scripts/package_mod.py"
+        if args.ref and not packager.is_file():
+            packager = source / "scripts/package-mod.py"
+        subprocess.run([sys.executable, str(packager), "--output", str(package_dir)],
                        check=True, stdout=subprocess.DEVNULL)
         archive = next(package_dir.glob("*.zip"))
     digest = hashlib.sha256()
@@ -78,7 +81,7 @@ def main():
     control = mod / "control.lua"
     harness = f'local output_performance_scenario = "{args.scenario}"\n'
     harness += f'local output_performance_capture = {str(not args.timing_only).lower()}\n'
-    harness += (REPO / "tests/integration/output-performance.lua").read_text()
+    harness += (REPO / "tests/integration/output_performance.lua").read_text()
     control.write_text(control.read_text() + "\n" + harness)
     enabled = [name for name in ("base", "elevated-rails", "quality", "recycler", "space-age")
                if (data / name / "info.json").is_file()] + [info["name"]]

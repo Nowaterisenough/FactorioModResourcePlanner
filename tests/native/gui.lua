@@ -1,6 +1,6 @@
 local terrain_options_test=require("mpp.terrain")
 local gui_oil_config=require("oil.config")
--- Run with scripts/test-placement.py --scene gui. Exercises actual LuaGui controls.
+-- Run with scripts/test_placement.py --scene gui. Exercises actual LuaGui controls.
 local gui_test_tick, gui_test_phase
 local function gui_test_click(p, element)
  script.get_event_handler(defines.events.on_gui_click){player_index=p.index,element=element,button=defines.mouse_button_type.left}

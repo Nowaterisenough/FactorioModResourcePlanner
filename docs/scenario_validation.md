@@ -4,7 +4,7 @@
 
 ## 场景矩阵
 
-`tests/native/scenario-matrix.lua` 覆盖 90 个场景。使用不规则矿区、大矿机紧凑布局、四路均分输出；部分场景先应用矿区，再单独设置输出。绕行、预览、应用及撤销都调用实际规划器与原生游戏接口。
+`tests/native/scenario_matrix.lua` 覆盖 90 个场景。使用不规则矿区、大矿机紧凑布局、四路均分输出；部分场景先应用矿区，再单独设置输出。绕行、预览、应用及撤销都调用实际规划器与原生游戏接口。
 
 | 分类 | 数量 | 验证内容 |
 | --- | ---: | --- |
@@ -39,12 +39,12 @@
 ## 复现
 
 ```sh
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/game-data \
   --save /path/to/fixture.zip --suite scenario-matrix \
   --output /path/to/results --timeout 180
 
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/game-data \
   --save /path/to/fixture.zip --suite placement \
   --output /path/to/results
@@ -85,7 +85,7 @@ python3 scripts/test-placement.py \
 
 ## 岩浆绕行与原生物品流动（2026-10-31）
 
-新增 `tests/native/lava-routes.lua`，在 Factorio **2.1.24 / Space Age / mac-arm64** 中使用 2,234 格不规则钨矿、大矿机紧凑布局和四带输出。测试地形在选矿前创建，覆盖普通岩浆／高温岩浆、长条障碍、包围矿区但留一处出口、弯曲岸线通道、完全封闭和输出端落在岩浆上；同时检查四个朝向、自动并分带、完整预览和铺矿后直接 Shift／Ctrl＋Shift 接带。
+新增 `tests/native/lava_routes.lua`，在 Factorio **2.1.24 / Space Age / mac-arm64** 中使用 2,234 格不规则钨矿、大矿机紧凑布局和四带输出。测试地形在选矿前创建，覆盖普通岩浆／高温岩浆、长条障碍、包围矿区但留一处出口、弯曲岸线通道、完全封闭和输出端落在岩浆上；同时检查四个朝向、自动并分带、完整预览和铺矿后直接 Shift／Ctrl＋Shift 接带。
 
 实测发现并修复两处问题：
 
@@ -100,13 +100,13 @@ python3 scripts/test-placement.py \
 
 ```sh
 # 完整的 34 组原生绕行与通货检查
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/game-data \
   --save /path/to/fixture.zip --suite lava-routes \
   --output /path/to/results --timeout 240
 
 # 图形客户端重跑窄出口、弯曲通道两组并截图；--case N 可单独复现矩阵中的一组
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/game-data \
   --save /path/to/fixture.zip --scene lava-routes \
   --output /path/to/screenshots --timeout 120
@@ -133,12 +133,12 @@ python3 scripts/test-placement.py \
 限制：岸边通道会减少部分矿机，当前仍可能有部分选中矿石未覆盖；测试结果如实记录这一数量。这组测试使用紧凑大矿机、蓝带、中型电杆和灯，不覆盖插件塔及需硫酸矿物的内部管道绕行。
 
 ```sh
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/game-data \
   --save /path/to/fixture.zip --suite lava-mine \
   --output /path/to/results --timeout 1200
 
-python3 scripts/test-placement.py \
+python3 scripts/test_placement.py \
   --factorio /path/to/factorio --data /path/to/game-data \
   --save /path/to/fixture.zip --scene lava-mine \
   --output /path/to/screenshots --timeout 240
@@ -182,9 +182,9 @@ python3 scripts/test-placement.py \
 原始头两批结果位于 `dist/lava-terrain-survey-20261031/placement-f9uddc2e/`、`dist/lava-terrain-survey-20261031/placement-_xnh5fx2/`。汇总与来源路径保存在 `dist/lava-terrain-results-20261031/results.json`；六类游戏截图联系图为同目录 `terrain-overview.jpg`，迷宫填补对照为 `maze-fill-comparison.jpg`。六个避让图例的图形运行路径为 `dist/lava-terrain-visual-20261031/placement-0yuwj17d/`；迷宫填补图例为 `dist/lava-terrain-visual-20261031/placement-o19fjrsv/`。失败截图为预览状态，不是成功建成的布局。
 
 ```sh
-python3 scripts/test-placement.py --factorio /path/to/factorio --data /path/to/data \
+python3 scripts/test_placement.py --factorio /path/to/factorio --data /path/to/data \
   --save /path/to/fixture.zip --suite lava-terrain --output /path/to/results --timeout 1200
-python3 scripts/test-placement.py --factorio /path/to/factorio --data /path/to/data \
+python3 scripts/test_placement.py --factorio /path/to/factorio --data /path/to/data \
   --save /path/to/fixture.zip --scene lava-terrain --output /path/to/screenshots --timeout 1200
 ```
 
@@ -202,7 +202,7 @@ python3 scripts/test-placement.py --factorio /path/to/factorio --data /path/to/d
 修复前失败记录：`dist/consecutive-before-20261031/placement-km1z5173/`，实际在第二次框选后报告第一片实体失效。最终结果：`dist/consecutive-final-20261031/placement-ulhzao29/placement/data/script-output/consecutive-placement.json`。原生160组地形／遮挡矩阵、16组原生单带 Shift 放置，以及机器人清障、电网、车站、单独接带和撤销套件通过；记录分别位于 `dist/consecutive-matrix-20261031/placement-9b21whbg/` 和 `dist/consecutive-placement-regression-20261031/placement-2fjsvpma/`。离线回归通过，各原生运行均校验源存档哈希。
 
 ```sh
-python3 scripts/test-placement.py --factorio /path/to/factorio --data /path/to/data   --save /path/to/fixture.zip --suite consecutive-placement --output /path/to/results --timeout 180
+python3 scripts/test_placement.py --factorio /path/to/factorio --data /path/to/data   --save /path/to/fixture.zip --suite consecutive-placement --output /path/to/results --timeout 180
 ```
 
 
@@ -227,18 +227,18 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 运行记录：`dist/station-through-regression/placement-nbmx8qqg/`、`dist/weave-placement-regression/placement-zg3kl4ov/`、`dist/weave-scenario-regression/placement-m_2z2dxs/`。原生车站截图在 `dist/station-through-visual/placement-1sv2_k1m/placement/data/script-output/`。
 
-复现：使用本文上方 `scripts/test-placement.py` 命令，将 `--suite` 改为 `station-through`；`--case 1..16` 可单独运行，`--scene station-through` 可拍摄蓝带、绿带装车截图。完整测试建议 `--timeout 360`。
+复现：使用本文上方 `scripts/test_placement.py` 命令，将 `--suite` 改为 `station-through`；`--case 1..16` 可单独运行，`--scene station-through` 可拍摄蓝带、绿带装车截图。完整测试建议 `--timeout 360`。
 
 
 ### 超大矿区到车站的完整实机截图
 
-使用 `tests/fixtures/large-mines/station-through.json`，经正常异步预览和输出规划生成完整矿区、外部汇带、均分器及四货厢车站，然后创建对应原生实体运行 18,000 tick。矿石全部由矿机生产，未往车站传送带或货厢注入矿石。
+使用 `tests/fixtures/large_mines/station_through.json`，经正常异步预览和输出规划生成完整矿区、外部汇带、均分器及四货厢车站，然后创建对应原生实体运行 18,000 tick。矿石全部由矿机生产，未往车站传送带或货厢注入矿石。
 
 - 蓝带不规则铁矿：19,455 格矿石、667 台大矿机、34 条来带 → 24 路车站输入。
 - 绿带月牙铜矿：568 台大矿机、30 条来带 → 24 路车站输入。
 - 两例均为零漏矿、零落矿接带缺失、零地下带配对错误、零不可达出口、零供电覆盖缺失。各自 48 个缓存箱都收到矿石，4 节货厢各装入 2,000 矿石。
 
-该轮全景保留完整的交叉及绕行区域，暴露了 24 路组合均分器占地过大的问题，随后进行了下节的结构替换。截图和报告：`dist/mine-to-station-20261102/results/`。复现时使用 `--scene large-mine --large-cases tests/fixtures/large-mines/station-through.json --timeout 300`。
+该轮全景保留完整的交叉及绕行区域，暴露了 24 路组合均分器占地过大的问题，随后进行了下节的结构替换。截图和报告：`dist/mine-to-station-20261102/results/`。复现时使用 `--scene large-mine --large-cases tests/fixtures/large_mines/station_through.json --timeout 300`。
 
 
 ### 压缩 24 路均分器及接站走线（2026-11-02）
@@ -259,7 +259,7 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 用相同矿区和设备配置重测完整链路，矿机数仍为蓝带 667 台、绿带 568 台。因模块缩短，本轮将测试车站锚点距离从 351 移至 221 格，因此全链路截图和实体数对比同时包含车站位置改变；上表模块范围对比不受锚点位置影响。蓝带整套实体由 17,345 减至 11,040，绿带由 17,275 减至 10,544。两例矿石覆盖、供电覆盖、落矿接带、地下配对及出口连通全部通过，四节货厢各装入 2,000 矿石。
 
-复现配置：`tests/fixtures/large-mines/station-through-compact.json`。截图、实测数据和模块占地对照：`dist/compact-mine-to-station-20261102/results/`。另通过原生 `placement`（车站应用、设施清障、电杆连线、撤销）及完整离线发布检查。
+复现配置：`tests/fixtures/large_mines/station_through_compact.json`。截图、实测数据和模块占地对照：`dist/compact-mine-to-station-20261102/results/`。另通过原生 `placement`（车站应用、设施清障、电杆连线、撤销）及完整离线发布检查。
 
 ### 按货厢拆成独立六路模块（2026-11-02，已被全局均分修正取代）
 
@@ -279,17 +279,17 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 离线验证保留 256 种列车配置，新增 95 种输入数量／货厢数量组合的实体占位检查、模块范围上限、异质输入折叠损失检查及 32 种矿区／车站朝向和镜像的来源映射检查。原生 `placement` 通过应用、设施清理、电线连接、输出单独放置及撤销，记录：`dist/modular-placement-20261102/placement-wx_5thzr/`。
 
-完整矿区复测使用 `tests/fixtures/large-mines/station-through-modular.json`。保持蓝带 667 台、绿带 568 台大矿机及原矿区设置；车站锚点从 221 移至 141 格，以检查缩小模块后更近的摆放距离。两例均无漏矿、供电缺口、落矿接带缺失、地下配对错误或不可达出口。只使用矿机生产的矿石运行 18,000 tick，48 箱均收矿、四节货厢各装入 2,000 件。蓝带整套 8,289 实体，绿带 7,913 实体；此全链路变化同时包含锚点移近的收益，与上表的模块占地比较分开统计。
+完整矿区复测使用 `tests/fixtures/large_mines/station_through_modular.json`。保持蓝带 667 台、绿带 568 台大矿机及原矿区设置；车站锚点从 221 移至 141 格，以检查缩小模块后更近的摆放距离。两例均无漏矿、供电缺口、落矿接带缺失、地下配对错误或不可达出口。只使用矿机生产的矿石运行 18,000 tick，48 箱均收矿、四节货厢各装入 2,000 件。蓝带整套 8,289 实体，绿带 7,913 实体；此全链路变化同时包含锚点移近的收益，与上表的模块占地比较分开统计。
 
-最终截图及报告：`dist/modular-mine-final-20261102/results/`。复现：`--scene large-mine --large-cases tests/fixtures/large-mines/station-through-modular.json --timeout 300`；全量车站吞吐测试使用 `--suite station-through --timeout 540`。
+最终截图及报告：`dist/modular-mine-final-20261102/results/`。复现：`--scene large-mine --large-cases tests/fixtures/large_mines/station_through_modular.json --timeout 300`；全量车站吞吐测试使用 `--suite station-through --timeout 540`。
 
 ### 小矿区到四货厢车站截图（2026-11-02，修正前）
 
 以下截图证明连通和装货，但不能证明 24 路全局均分；已用后文的逐路流量实测替代。
 
-`tests/fixtures/large-mines/station-through-small.json` 将不规则铁矿缩至原长宽的 24%，使用普通品质大矿机、速度插件 3、100% 采矿产能加成和蓝带。正常规划结果为 1,121 格铁矿、46 台大矿机、7 条来带，接到四组六路模块及 2 车头／4 货厢车站；总计 848 个规划实体。车站锚点为 (-15,49)。矿石覆盖、供电、落矿接带、地下配对、最终 24 路连通均通过原生审计。
+`tests/fixtures/large_mines/station_through_small.json` 将不规则铁矿缩至原长宽的 24%，使用普通品质大矿机、速度插件 3、100% 采矿产能加成和蓝带。正常规划结果为 1,121 格铁矿、46 台大矿机、7 条来带，接到四组六路模块及 2 车头／4 货厢车站；总计 848 个规划实体。车站锚点为 (-15,49)。矿石覆盖、供电、落矿接带、地下配对、最终 24 路连通均通过原生审计。
 
-矿石仅来自矿机，运行 18,000 tick 后 48 个缓存箱都收到过矿石，四节货厢各装入 2,000 件。报告及完整全景、车站近景保存在 `dist/small-mine-to-station-20261102/results/`，运行记录在 `dist/small-mine-to-station-20261102/placement-gdzdosv6/`。复现使用 `--scene large-mine --large-cases tests/fixtures/large-mines/station-through-small.json --timeout 180`。测试夹具增加可选矿区缩放和全景缩放上限，未指定时保留原大矿区配置。
+矿石仅来自矿机，运行 18,000 tick 后 48 个缓存箱都收到过矿石，四节货厢各装入 2,000 件。报告及完整全景、车站近景保存在 `dist/small-mine-to-station-20261102/results/`，运行记录在 `dist/small-mine-to-station-20261102/placement-gdzdosv6/`。复现使用 `--scene large-mine --large-cases tests/fixtures/large_mines/station_through_small.json --timeout 180`。测试夹具增加可选矿区缩放和全景缩放上限，未指定时保留原大矿区配置。
 
 
 ### 全局均分修正（2026-11-02）
@@ -327,12 +327,12 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 24 路分别收到 1,724–1,728 件，合计 690 件/秒。逐路最大差异约 0.23%，按货厢汇总差异约 0.04%；统计计入矿机实际堆叠件数。停止采样取料后继续装货 18,000 tick，48 箱全部收矿，四节货厢各装入 2,000 件。等量结论来自畅通出口的动态计数，装满后的截图仅展示布局。
 
-截图和报告：`dist/global-balance-small-mine-20261102/results/`；原始运行：`dist/global-balance-small-mine-20261102/placement-3dkwoljl/`。复现使用 `--scene large-mine --large-cases tests/fixtures/large-mines/station-through-small.json --timeout 300`；完整车站测试使用 `--suite station-through --timeout 600`。所有原生测试使用隔离存档，退出后核对源存档哈希。
+截图和报告：`dist/global-balance-small-mine-20261102/results/`；原始运行：`dist/global-balance-small-mine-20261102/placement-3dkwoljl/`。复现使用 `--scene large-mine --large-cases tests/fixtures/large_mines/station_through_small.json --timeout 300`；完整车站测试使用 `--suite station-through --timeout 600`。所有原生测试使用隔离存档，退出后核对源存档哈希。
 
 
 ### 带插件塔的大矿机接车站（2026-11-02）
 
-新增 `tests/fixtures/large-mines/station-through-beacons.json`，使用三种不规则矿区、紧凑大矿机、插件塔和 2 车头／4 货厢同侧进带车站。所有场景开启自动并带／分带，负载范围 0–1.1，传送带四层堆叠。普通铁矿和钨矿使用速度插件 3；传奇铜矿使用传奇产能插件 3，塔内使用传奇速度插件 3。测试读取原生 `get_beacons()` 和 `beacons_count`，逐台核对实际受影响的塔数量与几何覆盖一致，并检查塔的电量和对应品质的插件。
+新增 `tests/fixtures/large_mines/station_through_beacons.json`，使用三种不规则矿区、紧凑大矿机、插件塔和 2 车头／4 货厢同侧进带车站。所有场景开启自动并带／分带，负载范围 0–1.1，传送带四层堆叠。普通铁矿和钨矿使用速度插件 3；传奇铜矿使用传奇产能插件 3，塔内使用传奇速度插件 3。测试读取原生 `get_beacons()` 和 `beacons_count`，逐台核对实际受影响的塔数量与几何覆盖一致，并检查塔的电量和对应品质的插件。
 
 | 场景 | 矿格 | 大矿机 | 插件塔 | 矿区来带 | 24 路单路 60 秒收矿范围 | 总带流量（件/秒） | 预计瓶颈损失 |
 |---|---:|---:|---:|---:|---|---:|---:|
@@ -346,7 +346,7 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 首轮普通品质两例通过，高品质用例被新增测试的插件品质过滤误判中断；检查改为显式指定插件品质后，单独重测传奇用例完成所有断言。产品代码未因该误判修改。普通品质记录：`dist/beacon-mine-station-20261102/placement-yobz5lq4/`；传奇复测：`dist/beacon-mine-station-20261102/placement-j9xtpwzk/`。三例的有效结果和截图统一归档于 `dist/beacon-mine-station-20261102/results/`。
 
-复现：`--scene large-mine --large-cases tests/fixtures/large-mines/station-through-beacons.json --timeout 360`。仅重测传奇用例增加 `--case 3`。
+复现：`--scene large-mine --large-cases tests/fixtures/large_mines/station_through_beacons.json --timeout 360`。仅重测传奇用例增加 `--case 3`。
 
 
 ### 紧凑大矿机两侧插件塔修正（2026-11-02）
@@ -365,7 +365,7 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 离线回归全部通过，新增 16 种方向／流体通道／运输走廊组合的双侧覆盖、至少四塔、实体不重叠及运输走廊空位检查。原生容量矩阵 **53/53** 通过，包含四方向、硫酸管道、插件塔、普通／传奇品质、关闭自动并带／分带、应用和撤销。容量运行：`/var/folders/_z/n8w65m515pz78t569twxs12m0000gn/T/outpost-capacity-test-609qux0v/`。
 
-完整截图及报告：`dist/beacon-two-sides-20261102/results/`；原生运行：`dist/beacon-two-sides-20261102/placement-3rx3ymz4/`。复现沿用 `station-through-beacons.json`，其中增加双侧覆盖和最低生效塔数断言。源存档保持隔离，测试脚本核对其哈希。
+完整截图及报告：`dist/beacon-two-sides-20261102/results/`；原生运行：`dist/beacon-two-sides-20261102/placement-3rx3ymz4/`。复现沿用 `station_through_beacons.json`，其中增加双侧覆盖和最低生效塔数断言。源存档保持隔离，测试脚本核对其哈希。
 
 
 ## 两格通道对应两个独立矿区出口（2026-11-02）
@@ -374,7 +374,7 @@ Factorio **2.1.24 / Space Age / mac-arm64** 的 `station-through` 共 **16/16** 
 
 修正的边界条件：预留两格后，重新排布可能让边缘行仅剩一列矿机；原先只生成一条采集带，却保留两格行距。现在将该行重新规划为一格，并在本轮规划中保持一格，防止矿机列数变化造成间距反复切换。离线回归复现“两列→一列→两列”的过程，检查重排收敛、相邻双带行保留、空行处理及出口不重复；超过重排上限时不输出与行距不一致的带路。输出缓存几何版本升至 17。
 
-原生 fixture：`tests/fixtures/large-mines/corridor-outputs.json`。不启用外部均分／车站，直接检查最终端口数，同时在每条矿区出口预热 2400 tick、采样 1200 tick，确认两路都实际出矿。铀矿通过生成管网外接一个原生无限管道持续供硫酸，矿机从空流体箱开始。
+原生 fixture：`tests/fixtures/large_mines/corridor_outputs.json`。不启用外部均分／车站，直接检查最终端口数，同时在每条矿区出口预热 2400 tick、采样 1200 tick，确认两路都实际出矿。铀矿通过生成管网外接一个原生无限管道持续供硫酸，矿机从空流体箱开始。
 
 | 场景 | 大矿机数 | 两格通道组数 | 一格通道组数 | 最终出带数 |
 |---|---:|---:|---:|---:|

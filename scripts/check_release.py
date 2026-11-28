@@ -25,7 +25,7 @@ def main():
     for path in sorted((ROOT / "tests").glob("*.lua")):
         print(f"RUN {path.relative_to(ROOT)}", flush=True)
         LuaRuntime().execute(path.read_text(encoding="utf-8-sig"))
-    for path in ("scripts/check-locales.py", "tests/balancer-import.py", "tests/release.py"):
+    for path in ("scripts/check_locales.py", "tests/balancer_import.py", "tests/release.py"):
         subprocess.run([sys.executable, path], check=True)
     for path in (ROOT / "scripts").glob("*.py"):
         compile(path.read_text(), str(path), "exec")

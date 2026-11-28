@@ -1,5 +1,5 @@
 -- Adapted from Oil Outpost Planner 1.7.0 by Coppermine (MIT).
--- See oil/vendor/LICENSE and oil/README.md.
+-- See oil/vendor/license and oil/readme.md.
 -- Keep upstream temporary globals inside this module.
 local _ENV = setmetatable({}, {__index = _ENV})
 local common = require("oil.vendor.common")

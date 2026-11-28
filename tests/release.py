@@ -95,7 +95,7 @@ class ReleaseTests(unittest.TestCase):
         (self.root / "control.lua").write_text("-- initial source\n")
         (self.root / "gui").mkdir()
         (self.root / "gui/main.lua").write_text("return {}\n")
-        (self.root / "LICENSE").write_text("MIT\n")
+        (self.root / "license").write_text("MIT\n")
         self.commit("Initial release")
         release.git(self.root, "tag", "v1.2.3")
         (self.root / "control.lua").write_text("-- faster source\n")
@@ -136,7 +136,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual((self.root / p).read_bytes(), data)
         with zipfile.ZipFile(self.out / manifest["archive"]) as z:
             self.assertEqual(set(z.namelist()), {"test-mod_1.2.4/" + p for p in
-                ("info.json", "changelog.txt", "control.lua", "gui/main.lua", "LICENSE")})
+                ("info.json", "changelog.txt", "control.lua", "gui/main.lua", "license")})
         self.assertEqual(release.verify(self.root, self.out), manifest)
 
     def test_deterministic_across_mtimes_modes_and_retries(self):

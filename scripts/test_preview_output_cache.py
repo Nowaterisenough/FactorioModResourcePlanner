@@ -35,12 +35,12 @@ for phase in ("save", "reload-render", "reload-output"):
     saved = root / "input-save.zip"
     shutil.copyfile(source, saved)
     assert digest(saved) == original
-    subprocess.run([sys.executable, str(repo / "scripts/package-mod.py"), "--output", str(root / "package")], check=True)
+    subprocess.run([sys.executable, str(repo / "scripts/package_mod.py"), "--output", str(root / "package")], check=True)
     with zipfile.ZipFile(next((root / "package").glob("*.zip"))) as archive:
         archive.extractall(root / "mods")
     mod = next(p for p in (root / "mods").iterdir() if p.is_dir())
     control = mod / "control.lua"
-    control.write_text(control.read_text() + "\n" + (repo / "tests/native/preview-output-cache.lua").read_text())
+    control.write_text(control.read_text() + "\n" + (repo / "tests/native/preview_output_cache.lua").read_text())
     names = ["base", "quality", "elevated-rails", "recycler", "space-age", "resource-outpost-planner"]
     (root / "mods/mod-list.json").write_text(json.dumps({"mods": [{"name": name, "enabled": True} for name in names]}))
     (root / "config.ini").write_text(f"[path]\nread-data={args.data.resolve()}\nwrite-data={root / 'data'}\n[other]\ncheck-updates=false\n")

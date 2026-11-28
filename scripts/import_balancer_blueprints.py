@@ -76,7 +76,7 @@ def main():
             layouts.append(descriptor)
     def number(value):return str(int(value)) if value==int(value) else str(value)
     def text(value):return 'nil' if value is None else json.dumps(value,ensure_ascii=True)
-    lines=['-- Normalized Raynquist/Dogmai blueprint data; see BALANCER_BLUEPRINTS.md.','return {']
+    lines=['-- Normalized Raynquist/Dogmai blueprint data; see balancer_blueprints.md.','return {']
     for layout in layouts:
         lines.append('\t{label='+text(layout['label'])+',n='+str(layout['n'])+',m='+str(layout['m'])+',reach='+str(layout['reach'])+',tu='+str('_tu' in layout['label']).lower()+',')
         lines.append('\t\tinputs={'+','.join('{'+number(p['x'])+','+number(p['y'])+'}' for p in layout['inputs'])+'},')

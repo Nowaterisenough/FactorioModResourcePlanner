@@ -28,7 +28,7 @@ ICONS = [
     ("print_placement_info", None, BLUE, None, "statistics"),
     ("display_lane_filling", None, GREEN, None, "lane_filling"),
     ("force_pipe_placement", "base/graphics/icons/signal/signal-lightning.png", YELLOW, (24, 18, 44, 38), "signal"),
-    ("advanced", "mod:advanced-settings.png", YELLOW, (29, 23, 35, 29), "signal"),
+    ("advanced", "mod:advanced_settings.png", YELLOW, (29, 23, 35, 29), "signal"),
     ("quality", "base/graphics/icons/signal/signal-star.png", YELLOW, None, "native"),
     ("entity_filtering", "mod:entity_filtering_mode_enabled.png", BLUE, (26, 26, 38, 38), "signal"),
     ("undo", "base/graphics/icons/arrows/signal-anticlockwise-circle-arrow.png", YELLOW, (39, 14, 64, 48), "signal"),
@@ -161,7 +161,7 @@ def main():
         image = normalize_visual_size(image)
         atlas.paste(image, (column * 64, 0))
         print(f"{name}: {relative or kind}")
-    atlas.save(root / "graphics" / "settings-icons.png")
+    atlas.save(root / "graphics" / "settings_icons.png")
 
 
 if __name__ == "__main__":

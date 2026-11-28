@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORIES = {"graphics", "gui", "layouts", "locale", "mpp", "oil", "prototypes"}
-ROOT_FILES = {"info.json", "LICENSE", "changelog.txt", "thumbnail.png"}
+ROOT_FILES = {"info.json", "license", "changelog.txt", "thumbnail.png"}
 UNUSED_LAYOUTS = {"blueprints2.lua", "throughput_t1.lua", "belt_task.lua"}
 
 

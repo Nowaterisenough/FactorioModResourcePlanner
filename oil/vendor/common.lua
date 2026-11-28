@@ -1,5 +1,5 @@
 -- Adapted from Oil Outpost Planner 1.7.0 by Coppermine (MIT).
--- See oil/vendor/LICENSE and oil/README.md.
+-- See oil/vendor/license and oil/readme.md.
 local common = {}
 
 function common.get_visible_qualities()

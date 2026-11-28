@@ -142,7 +142,7 @@ script.on_nth_tick(1,function()
  elseif through_phase=="finish" then
   if game.tick-through_start<120 then return end
   log("PLACEMENT THROUGH STATION "..helpers.table_to_json(through_results[#through_results]))
-  helpers.write_file("station-through.json",helpers.table_to_json(through_results),false)
+  helpers.write_file("station_through.json",helpers.table_to_json(through_results),false)
   game.delete_surface(through_surface);through_phase="next"
  end
 end)

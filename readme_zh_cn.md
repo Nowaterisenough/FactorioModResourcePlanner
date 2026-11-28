@@ -1,8 +1,8 @@
-# 资源开采规划器
+# Resource Planner
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](readme.md) | [简体中文](readme_zh_cn.md)
 
-**Resource Outpost Planner** 是 Factorio 的矿区与油田规划工具：先框选资源，查看机器人不会施工的地面预览，调整配置，确认后再应用建设蓝图。
+**Resource Planner** 是 Factorio 的矿区与油田规划工具：先框选资源，查看机器人不会施工的地面预览，调整配置，确认后再应用建设蓝图。
 
 ## 主要功能
 
@@ -23,7 +23,7 @@
 
 需要 **Factorio 2.1**。《太空时代》为可选内容；大矿机、额外资源和寒冷星球功能需要对应的游戏内容。
 
-将 `resource-outpost-planner_1.9.7.zip` 放入 Factorio 的 mods 目录；也可将仓库放进名为 `resource-outpost-planner` 的文件夹。启用模组并重启游戏。
+将发行包 `resource-outpost-planner_<版本号>.zip` 放入 Factorio 的 mods 目录。从源码安装时，将项目复制到该目录，文件夹命名为 `resource-outpost-planner`。启用模组并重启游戏。
 
 本独立发行版使用内部标识 `resource-outpost-planner`。启用前请停用原版 Mining Patch Planner，或此前沿用其内部标识的安装包。存档中已有建筑会保留；原规划器的数据和未应用预览不会自动导入，切换后请重新配置规划器。
 
@@ -76,28 +76,28 @@
 
 推送到 `main` 后自动执行离线回归、递增补丁版本，并发布到 GitHub Releases 和 Factorio Mod Portal。配置密钥、预演及失败重试见[自动发布说明](docs/releasing.md)。
 
-执行 `python scripts/check-locales.py` 可检查中英文键名、引用和占位符。`scripts/render-settings-icons.py` 可从本机 Factorio 图像重建设置图标，需要 Pillow。
+执行 `python scripts/check_locales.py` 可检查中英文键名、引用和占位符。`scripts/render_settings_icons.py` 可从本机 Factorio 图像重建设置图标，需要 Pillow。
 
-使用 Lua 5.2 执行 `lua tests/belt-planner.lua` 可检查传送带方向与多出口连接、转角数量、平行和回绕走廊、路线稳定性、避障、预览选点、光标方向保留、失败预览与标记清理、应用前验证、填土和撤销收集。传送带预览、失败诊断红绿图层、恢复后的标记清理、悬崖阻挡、旋转、应用位置一致性及撤销已在 Factorio 2.1.21 验证。
+使用 Lua 5.2 执行 `lua tests/belt_planner.lua` 可检查传送带方向与多出口连接、转角数量、平行和回绕走廊、路线稳定性、避障、预览选点、光标方向保留、失败预览与标记清理、应用前验证、填土和撤销收集。传送带预览、失败诊断红绿图层、恢复后的标记清理、悬崖阻挡、旋转、应用位置一致性及撤销已在 Factorio 2.1.21 验证。
 
-执行 `lua tests/preview-renderer.lua` 可检查蓝图贴图、原始尺寸、放置颜色、传送带转角、地下带出入口与管道连接。八种传送带转角也已在 Factorio 2.1.21 中与实际放置的传送带逐一核对。
+执行 `lua tests/preview_renderer.lua` 可检查蓝图贴图、原始尺寸、放置颜色、传送带转角、地下带出入口与管道连接。八种传送带转角也已在 Factorio 2.1.21 中与实际放置的传送带逐一核对。
 
 执行 `lua tests/throughput.lua` 可检查采矿产量、插件品质、资源产出、堆叠容量、四种布局的并带判断、各侧饱和度和实际出口带数。
 
-执行 `lua tests/output-balancer.lua` 可从实际生成的实体连接验证均分比例、地下带配对、回流、不同来带数及 1 至 32 路输出。
+执行 `lua tests/output_balancer.lua` 可从实际生成的实体连接验证均分比例、地下带配对、回流、不同来带数及 1 至 32 路输出。
 
-执行 `lua tests/train-station.lua` 可检查 256 组编组及单／双边配置、六箱装货连接、供电范围、地下带配对和车站旋转翻转。
+执行 `lua tests/train_station.lua` 可检查 256 组编组及单／双边配置、六箱装货连接、供电范围、地下带配对和车站旋转翻转。
 
-执行 `lua tests/obstacles.lua` 可检查地形筛选、碰撞空间索引和放置形状缓存。[输出性能测试报告](docs/output-performance.md)包含独立游戏进程中的测试方法及优化前后数据。
+执行 `lua tests/obstacles.lua` 可检查地形筛选、碰撞空间索引和放置形状缓存。[输出性能测试报告](docs/output_performance.md)包含独立游戏进程中的测试方法及优化前后数据。
 
-执行 `lua tests/beacons.lua` 可检查插件塔开关、允许的插件、品质、效果衰减、插件请求、矿机覆盖差异及并带后的负载。`lua tests/beacon-rows.lua` 检查两侧整排、共享塔排、连续性、旋转后不重叠、管道预留通道、矿石覆盖、旧密度选项迁移和受阻红色诊断。`lua tests/beacon-poles.lua` 检查电杆裁剪后的设备供电、必要跨接、空支路清理、旋转和品质范围。
+执行 `lua tests/beacons.lua` 可检查插件塔开关、允许的插件、品质、效果衰减、插件请求、矿机覆盖差异及并带后的负载。`lua tests/beacon_rows.lua` 检查两侧整排、共享塔排、连续性、旋转后不重叠、管道预留通道、矿石覆盖、旧密度选项迁移和受阻红色诊断。`lua tests/beacon_poles.lua` 检查电杆裁剪后的设备供电、必要跨接、空支路清理、旋转和品质范围。
 
 已在 Factorio 2.1.21 验证：预览不触发机器人施工、配置实时更新、采矿预览与落地位置一致、大矿机、油田连接、填土、避障、取消、撤销，以及预览保存读档后继续应用。
 
-执行 `python3 scripts/test-placement.py --factorio <游戏程序> --data <游戏数据> --save <测试存档.zip> --suite scenario-matrix` 可复现 90 个原生场景，覆盖已有设施、四种油海、冰星海面、科技未解锁时填补、独立填充／清障开关、四个输出朝向、装货站、强制应用和撤销。详见[地形与设施场景验证](docs/scenario-validation.md)。
+执行 `python3 scripts/test_placement.py --factorio <游戏程序> --data <游戏数据> --save <测试存档.zip> --suite scenario-matrix` 可复现 90 个原生场景，覆盖已有设施、四种油海、冰星海面、科技未解锁时填补、独立填充／清障开关、四个输出朝向、装货站、强制应用和撤销。详见[地形与设施场景验证](docs/scenario_validation.md)。
 
 ## 来源与授权
 
-基于 **Rimbas** 的 **Mining Patch Planner**，并集成 **Coppermine** 的 **Oil Outpost Planner 1.7.0** 规划引擎。原作者的 MIT 授权声明保留在 [LICENSE](LICENSE) 和 [oil/vendor/LICENSE](oil/vendor/LICENSE)，集成细节见 [oil/README.md](oil/README.md)。
+基于 **Rimbas** 的 **Mining Patch Planner**，并集成 **Coppermine** 的 **Oil Outpost Planner 1.7.0** 规划引擎。原作者的 MIT 授权声明保留在 [license](license) 和 [oil/vendor/license](oil/vendor/license)，集成细节见 [oil/readme.md](oil/readme.md)。
 
-项目仓库：[Nowaterisenough/resource_outpost_planner](https://github.com/Nowaterisenough/resource_outpost_planner)。
+项目仓库：[Nowaterisenough/FactorioModResourcePlanner](https://github.com/Nowaterisenough/FactorioModResourcePlanner)。

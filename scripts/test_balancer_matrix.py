@@ -35,7 +35,7 @@ def main():
     info = json.loads((source / "info.json").read_text())
     package_dir, mods = root / "package", root / "mods"
     mods.mkdir()
-    subprocess.run([sys.executable, str(source / "scripts/package-mod.py"), "--output", str(package_dir)],
+    subprocess.run([sys.executable, str(source / "scripts/package_mod.py"), "--output", str(package_dir)],
                    check=True, stdout=subprocess.DEVNULL)
     archive = next(package_dir.glob("*.zip"))
     digest = hashlib.sha256()
@@ -45,7 +45,7 @@ def main():
         bundle.extractall(mods)
     mod = mods / f"{info['name']}_{info['version']}"
     control = mod / "control.lua"
-    control.write_text(control.read_text() + "\n" + (REPO / "tests/integration/balancer-matrix.lua").read_text())
+    control.write_text(control.read_text() + "\n" + (REPO / "tests/integration/balancer_matrix.lua").read_text())
     enabled = [name for name in ("base", "elevated-rails", "quality", "recycler", "space-age")
                if (data / name / "info.json").is_file()] + [info["name"]]
     (mods / "mod-list.json").write_text(json.dumps({"mods": [{"name": n, "enabled": True} for n in enabled]}))

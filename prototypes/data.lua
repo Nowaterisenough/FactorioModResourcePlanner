@@ -4,7 +4,7 @@ data:extend{
 	{
 		type="selection-tool",
 		name="resource-outpost-planner",
-		icon=graphics.."drill-icon.png",
+		icon=graphics.."drill_icon.png",
 		icon_size = 64,
 		flags = {"only-in-cursor", "spawnable", "not-stackable"},
 		-- hidden_in_factoriopedia = true,
@@ -88,8 +88,8 @@ data:extend{
 	{
 		type="shortcut",
 		name="resource-outpost-planner-shortcut",
-		icon = graphics.."drill-icon-toolbar.png",
-		small_icon = graphics.."drill-icon-toolbar-small.png",
+		icon = graphics.."drill_icon_toolbar.png",
+		small_icon = graphics.."drill_icon_toolbar_small.png",
 		order="b[blueprints]-i[miner-planner]",
 		action = "lua",
 		icon_size = 56,

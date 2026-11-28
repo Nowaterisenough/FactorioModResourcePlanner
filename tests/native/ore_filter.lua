@@ -1,4 +1,4 @@
--- Appended only to an isolated test copy by scripts/test-placement.py --suite ore-filter.
+-- Appended only to an isolated test copy by scripts/test_placement.py --suite ore-filter.
 local filter_util=require("mpp.mpp_util")
 local filter_common=require("layouts.common")
 local filter_output=require("mpp.output_preview")

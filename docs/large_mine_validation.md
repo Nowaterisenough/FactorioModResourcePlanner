@@ -36,7 +36,7 @@
 - 钨矿全部矿机有原生范围内的插件塔覆盖；铀矿全部矿机处于同一个流体段。
 - 最终出口恰为 24 条。
 
-单元检查：`tests/belt-capacity.lua` 5489 项，覆盖负载范围、分组、每行容量预算、不丢失矿机与产量、告警及物理带路。Python 脚本语法检查和 `git diff --check` 通过。
+单元检查：`tests/belt_capacity.lua` 5489 项，覆盖负载范围、分组、每行容量预算、不丢失矿机与产量、告警及物理带路。Python 脚本语法检查和 `git diff --check` 通过。
 
 ## 结果与局限
 
@@ -51,16 +51,16 @@
 
 ```sh
 # 两种紧凑布局的四个方向；可同时检查两格上限。
-python3 scripts/test-placement.py --factorio /path/to/factorio --data /path/to/data \
+python3 scripts/test_placement.py --factorio /path/to/factorio --data /path/to/data \
   --save /path/to/test-save.zip --scene large-mine --capacity-matrix \
   --headless-scene --timeout 480 --output dist/dense-big-mines
 
 # 原生截图：case 3 为钨矿，case 4 为铀矿。
-python3 scripts/test-placement.py --factorio /path/to/factorio --data /path/to/data \
+python3 scripts/test_placement.py --factorio /path/to/factorio --data /path/to/data \
   --save /path/to/test-save.zip --scene large-mine --case 3 --timeout 240 \
   --output dist/dense-big-mines
 
-python3 scripts/test-belt-capacity.py --factorio /path/to/factorio --data /path/to/data \
+python3 scripts/test_belt_capacity.py --factorio /path/to/factorio --data /path/to/data \
   --save /path/to/test-save.zip
 ```
 
@@ -106,7 +106,7 @@ python3 scripts/test-belt-capacity.py --factorio /path/to/factorio --data /path/
 
 ### 饱和流量测试
 
-`tests/native/dual-belts.lua` 使用同样四台普通品质大矿机、每台四个三级速度插件、蓝带和四层堆叠。
+`tests/native/dual_belts.lua` 使用同样四台普通品质大矿机、每台四个三级速度插件、蓝带和四层堆叠。
 测试力的采矿产能加成为 100（10000%），用于保证供料饱和，不代表普通矿区的产量。
 两轮都由原生矿机实际出矿，出口每 tick 取走物品；先预热 600 tick，再计数 1200 tick（20 游戏秒）。
 第一轮复现旧边缘并带路径，第二轮调用新紧凑路由，将四组接料送入两个出口。
@@ -129,12 +129,12 @@ python3 scripts/test-belt-capacity.py --factorio /path/to/factorio --data /path/
 - 最终输出固定为 24 条的大矿区仍有预计损失告警；这里没有宣称整片矿区产出翻倍或外部布线性能提高。
 - 截图、流量计数、矩阵报告、原始存档和打包哈希保存在 `dist/dual-output-corridors-20261028/results/`；原始存档保持不变。
 
-复现饱和测试使用 `scripts/test-placement.py --suite dual-belts`，原生截图使用 `--scene dual-belts`，并传入前述 Factorio、data 和测试存档路径。
+复现饱和测试使用 `scripts/test_placement.py --suite dual-belts`，原生截图使用 `--scene dual-belts`，并传入前述 Factorio、data 和测试存档路径。
 
 
 ## 多设置截图验证（2026-10-29）
 
-使用当前本地安装包（SHA-256 `7f5a9f3dc324023a2ad0095e22fe42fb4659d65a27fa1252d5fddf01064a7443`），新增 10 组可重复设置，配置文件为 `tests/fixtures/large-mines/settings-matrix.json`。
+使用当前本地安装包（SHA-256 `7f5a9f3dc324023a2ad0095e22fe42fb4659d65a27fa1252d5fddf01064a7443`），新增 10 组可重复设置，配置文件为 `tests/fixtures/large_mines/settings_matrix.json`。
 
 - 7 组通过原生放置、供电、矿石覆盖、地下带配对、接料、输出连通与出口数量检查：铁矿开关对照（668/584 台）、传说铜矿与传说产能插件（561 台）、插件塔钨矿（490 台）、供液铀矿（669 台）、黄带不均分直接输出（486 台、47 路）、蓝带固定 8 路（670 台）。
 - 黄带 32 进 16 出、红带 25 进 8 出被现有均分模板的地下带长度要求阻止，返回 `mpp.output_balance_reference_equipment`。相同 8 路场景换蓝带通过。
@@ -144,8 +144,8 @@ python3 scripts/test-belt-capacity.py --factorio /path/to/factorio --data /path/
 - 原存档哈希保持不变，生产代码和安装包未改变。通过表示几何及连接审计通过，高产场景仍有预计容量损失；本轮不测持续吞吐。
 
 本轮截图、完整参数、日志和诊断位于 `dist/large-settings-20261029/results/`，其中 `report.md` 索引所有近景和全景。
-单独重现可在 `scripts/test-placement.py --scene large-mine` 后追加
-`--large-cases tests/fixtures/large-mines/settings-matrix.json --case 7`；第 7 组可复现塔管碰撞。
+单独重现可在 `scripts/test_placement.py --scene large-mine` 后追加
+`--large-cases tests/fixtures/large_mines/settings_matrix.json --case 7`；第 7 组可复现塔管碰撞。
 整批遇到失败会停止，检查全部设置应分别使用 `--case 1` 至 `--case 10`。
 
 
@@ -155,7 +155,7 @@ python3 scripts/test-belt-capacity.py --factorio /path/to/factorio --data /path/
 - 超出单个接料侧道上限的行在双格内分为最多四个连续矿机组，供给两条独立带的四侧；按预计产量寻找该行的最小峰值负载。单台超高产导致最优分组少于四组时，继续拆分可拆组以使用剩余侧道，不提高峰值。低负载行保留单格，少于四台矿机时使用实际可分组数。
 - 已保留双格的重对齐行也利用四侧；下限为 0 不再禁用同一出口的双侧接料。最终数量在外部汇带阶段执行；小矿机路径、关闭开关的单格布局保持不变。输出缓存几何修订号为 8。
 - 普通设置七组原生复测通过：铁矿关/开、传说产能铜矿、插件塔钨矿、供液铀矿、黄带直接输出、蓝带固定 8 路。铁矿双侧内部汇出从 2/43 变成 44/44；铀矿从 0/48 变成 56/57；最终仍为设定的 24 路。固定 8 路保持 8 路。
-- 新饱和夹具 `tests/fixtures/large-mines/belt-sides.json` 使用完整异步规划器生成不规则矿区，真实矿机运行后在内部汇出点逐侧取物。预热 2400 tick、计数 1200 tick，普通大矿机加四个速度 3 插件、10000% 采矿产能与四层堆叠。铁矿 576 台、44 条双侧蓝带，每条 90+90 件/秒；铜矿 484 台、46 条双侧绿带，每条 120+120 件/秒。最终分别是 24、8 路。该测试验证内部收集能力，不代表有限最终出口交付同样总流量。
+- 新饱和夹具 `tests/fixtures/large_mines/belt_sides.json` 使用完整异步规划器生成不规则矿区，真实矿机运行后在内部汇出点逐侧取物。预热 2400 tick、计数 1200 tick，普通大矿机加四个速度 3 插件、10000% 采矿产能与四层堆叠。铁矿 576 台、44 条双侧蓝带，每条 90+90 件/秒；铜矿 484 台、46 条双侧绿带，每条 120+120 件/秒。最终分别是 24、8 路。该测试验证内部收集能力，不代表有限最终出口交付同样总流量。
 - Lua 5.2：容量 10577、吞吐 137、缓存 62 项通过；37 组 Factorio 容量回归和 Apply/Undo 工作流通过。普通设置检查真实落地、矿石覆盖、供电、地下带配对、矿机接料、双侧汇入形状、供液和输出数量。
 - 测试场景现禁用自然实体生成，避免新增外部汇带区生成冰山干扰纯布局验证。首次失败日志保留，原参数重跑通过。此前独立报告的史诗矿机/插件塔/供液塔管碰撞仍未解决。
 - 图像、普通设置数据、逐侧计数和测试说明位于 `dist/belt-sides-20261029/results/`。低负载单格行以及侧向汇入前的接料段仍可显示单侧，不能仅凭这些局部图案判断最终侧道未利用。
@@ -184,12 +184,12 @@ python3 scripts/test-belt-capacity.py --factorio /path/to/factorio --data /path/
 
 检查：53 组原生容量场景覆盖四朝向、自动开关、插件塔、供液、短地下带、品质、小矿机、固定输出与 Apply/Undo；90 组地形／遮挡／强制放置回归通过。分组测试独立枚举切分点校验产量守恒与最小峰值。完整离线发行检查通过。
 
-配置：`tests/fixtures/large-mines/paired-compact.json`。截图、参数、审计和逐侧流量日志：`dist/paired-compact-20261030/results/`。使用隔离测试副本，原始测试存档 SHA256 保持 `9307ea0c7f790a12aab1171318cd1c983352873ea08ac418a4a6691fd308928e`。
+配置：`tests/fixtures/large_mines/paired_compact.json`。截图、参数、审计和逐侧流量日志：`dist/paired-compact-20261030/results/`。使用隔离测试副本，原始测试存档 SHA256 保持 `9307ea0c7f790a12aab1171318cd1c983352873ea08ac418a4a6691fd308928e`。
 
 
 ## 铀矿单入口硫酸验证与管道端点修复（2026-10-30）
 
-新增 `tests/fixtures/large-mines/sulfuric-acid.json`。五片不规则超大铀矿从空管启动，关闭强制铺管，验证矿石需求自动启用供液。每片仅连接一个原生无限管道测试源；预热 600 tick、连续采样 3600 tick，再断供并清空流体段，等残余矿石排出后验证所有矿机进入缺少硫酸状态，恢复供酸并观察 600 tick。
+新增 `tests/fixtures/large_mines/sulfuric_acid.json`。五片不规则超大铀矿从空管启动，关闭强制铺管，验证矿石需求自动启用供液。每片仅连接一个原生无限管道测试源；预热 600 tick、连续采样 3600 tick，再断供并清空流体段，等残余矿石排出后验证所有矿机进入缺少硫酸状态，恢复供酸并观察 600 tick。
 
 | 配置 | 朝向 | 大矿机 | 通道 | 断酸停机／恢复工作 | 缺酸采样 |
 |---|---|---:|---:|---:|---:|

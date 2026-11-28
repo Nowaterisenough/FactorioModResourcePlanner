@@ -4,7 +4,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_advanced_settings",
-		filename = graphics.."advanced-settings.png",
+		filename = graphics.."advanced_settings.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -12,7 +12,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_advanced_settings_black",
-		filename = graphics.."advanced-settings-black.png",
+		filename = graphics.."advanced_settings_black.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -20,7 +20,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_no_entity",
-		filename = graphics.."no-entity.png",
+		filename = graphics.."no_entity.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -28,7 +28,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_no_entity_zero",
-		filename = graphics.."no-entity-zero.png",
+		filename = graphics.."no_entity_zero.png",
 		size = 64,
 		mipmap_count = 2,
 		flags = { "icon" },
@@ -60,7 +60,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_direction_north",
-		filename = graphics.."arrow-north.png",
+		filename = graphics.."arrow_north.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -68,7 +68,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_direction_east",
-		filename = graphics.."arrow-east.png",
+		filename = graphics.."arrow_east.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -76,7 +76,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_direction_south",
-		filename = graphics.."arrow-south.png",
+		filename = graphics.."arrow_south.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -84,7 +84,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_direction_west",
-		filename = graphics.."arrow-west.png",
+		filename = graphics.."arrow_west.png",
 		size = 64,
 		mipmap_count = 3,
 		flags = { "icon" },
@@ -188,7 +188,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_print_placement_info_disabled",
-		filename = graphics.."print-placement-info-disabled.png",
+		filename = graphics.."print_placement_info_disabled.png",
 		size = 64,
 		mipmap_count = 1,
 		flags = { "icon" },
@@ -196,7 +196,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_print_placement_info_enabled",
-		filename = graphics.."print-placement-info-enabled.png",
+		filename = graphics.."print_placement_info_enabled.png",
 		size = 64,
 		mipmap_count = 1,
 		flags = { "icon" },
@@ -204,7 +204,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_display_lane_filling_disabled",
-		filename = graphics.."display-lane-filling-disabled.png",
+		filename = graphics.."display_lane_filling_disabled.png",
 		size = 64,
 		mipmap_count = 1,
 		flags = { "icon" },
@@ -212,7 +212,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_display_lane_filling_enabled",
-		filename = graphics.."display-lane-filling-enabled.png",
+		filename = graphics.."display_lane_filling_enabled.png",
 		size = 64,
 		mipmap_count = 1,
 		flags = { "icon" },
@@ -292,7 +292,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_tooltip_category_size",
-		filename = graphics.."tooltip-category-size.png",
+		filename = graphics.."tooltip_category_size.png",
 		priority = "extra-high-no-scale",
 		size = 40,
 		mipmap_count = 2,
@@ -302,7 +302,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_tooltip_category_area",
-		filename = graphics.."tooltip-category-area.png",
+		filename = graphics.."tooltip_category_area.png",
 		priority = "extra-high-no-scale",
 		size = 40,
 		mipmap_count = 2,
@@ -312,7 +312,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_tooltip_category_mining_area",
-		filename = graphics.."tooltip-category-mining-area.png",
+		filename = graphics.."tooltip_category_mining_area.png",
 		priority = "extra-high-no-scale",
 		size = 40,
 		mipmap_count = 2,
@@ -322,7 +322,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_tooltip_category_supply_area",
-		filename = graphics.."tooltip-category-supply-area.png",
+		filename = graphics.."tooltip_category_supply_area.png",
 		priority = "extra-high-no-scale",
 		size = 40,
 		mipmap_count = 2,
@@ -332,7 +332,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_belt_planner",
-		filename = graphics.."belt-planner.png",
+		filename = graphics.."belt_planner.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },
@@ -340,7 +340,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_merge_belt_enabled",
-		filename = graphics.."merge-belt-enabled.png",
+		filename = graphics.."merge_belt_enabled.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },
@@ -348,7 +348,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_merge_belt_disabled",
-		filename = graphics.."merge-belt-disabled.png",
+		filename = graphics.."merge_belt_disabled.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },
@@ -356,7 +356,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_cliff_avoided",
-		filename = graphics.."cliff-avoided.png",
+		filename = graphics.."cliff_avoided.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },
@@ -364,7 +364,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_water_avoided",
-		filename = graphics.."water-avoided.png",
+		filename = graphics.."water_avoided.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },
@@ -372,7 +372,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_stack_capacity_enabled",
-		filename = graphics.."stack-capacity-enabled.png",
+		filename = graphics.."stack_capacity_enabled.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },
@@ -380,7 +380,7 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_stack_capacity_disabled",
-		filename = graphics.."stack-capacity-disabled.png",
+		filename = graphics.."stack_capacity_disabled.png",
 		size = 64,
 		mipmap_count = 0,
 		flags = { "icon" },

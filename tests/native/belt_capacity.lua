@@ -1,4 +1,4 @@
--- Appended to the mod in an isolated test copy by scripts/test-belt-capacity.py.
+-- Appended to the mod in an isolated test copy by scripts/test_belt_capacity.py.
 local cap_common=require("layouts.common")
 local cap_capacity=require("mpp.belt_capacity")
 local cap_matrix={}

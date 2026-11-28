@@ -18,7 +18,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 SEPARATOR = "-" * 99
-spec = importlib.util.spec_from_file_location("package_mod", ROOT / "scripts/package-mod.py")
+spec = importlib.util.spec_from_file_location("package_mod", ROOT / "scripts/package_mod.py")
 package_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package_mod)
 

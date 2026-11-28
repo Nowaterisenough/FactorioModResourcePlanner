@@ -1,6 +1,6 @@
-# Resource Outpost Planner
+# Resource Planner
 
-[English](README.md) | [Chinese](README.zh-CN.md)
+[English](readme.md) | [Chinese](readme_zh_cn.md)
 
 Plan mining patches and oil outposts in Factorio. Select resources, inspect a robot-safe ground preview, adjust the configuration, then apply the construction plan.
 
@@ -23,7 +23,7 @@ Plan mining patches and oil outposts in Factorio. Select resources, inspect a ro
 
 Requires **Factorio 2.1**. Space Age is optional; the big drill and additional resource or cold-surface features require the corresponding game content.
 
-Put `resource-outpost-planner_1.9.7.zip` in the Factorio mods directory, or install this repository in a folder named `resource-outpost-planner`. Enable the mod and restart Factorio.
+Put the `resource-outpost-planner_<version>.zip` release archive in the Factorio mods directory. To install from source, copy the checkout into that directory under the name `resource-outpost-planner`. Enable the mod and restart Factorio.
 
 This independent release uses the internal ID `resource-outpost-planner`. The original Mining Patch Planner is no longer blocked by the dependency list. Existing built entities remain in the save, but original planner data and pending plans are not imported; configure this planner separately. Both planners default to **Ctrl+M**; assign separate shortcuts in Controls when using both.
 
@@ -80,37 +80,37 @@ Select one fluid-resource type per plan to avoid joining incompatible fluids. Ex
 
 Pushes to `main` automatically run offline checks, increment the patch version, and publish to GitHub Releases and Factorio Mod Portal. See [automatic release setup and retry instructions](docs/releasing.md#english).
 
-Run `python scripts/check-locales.py` to verify English/Chinese key coverage, references and placeholders. `scripts/render-settings-icons.py` rebuilds the settings atlas from installed Factorio artwork and requires Pillow.
+Run `python scripts/check_locales.py` to verify English/Chinese key coverage, references and placeholders. `scripts/render_settings_icons.py` rebuilds the settings atlas from installed Factorio artwork and requires Pillow.
 
-Run `lua tests/belt-planner.lua` with Lua 5.2 to check rotated and multiple outputs, turn counts, parallel and return corridors, stable routing, obstacle routing, preview targeting, cursor direction persistence, failed previews and marker cleanup, preflight validation, landfill and undo collection. Belt previews, red/green failure diagnostics, recovery cleanup, targeting, blocked cliffs, rotation, applied placement parity and Undo have also been checked in Factorio 2.1.21.
+Run `lua tests/belt_planner.lua` with Lua 5.2 to check rotated and multiple outputs, turn counts, parallel and return corridors, stable routing, obstacle routing, preview targeting, cursor direction persistence, failed previews and marker cleanup, preflight validation, landfill and undo collection. Belt previews, red/green failure diagnostics, recovery cleanup, targeting, blocked cliffs, rotation, applied placement parity and Undo have also been checked in Factorio 2.1.21.
 
-Run `lua tests/preview-renderer.lua` to check blueprint artwork, original dimensions, placement colors, belt curves, underground entrances/exits and pipe connections. All eight belt curves have also been compared with actual placed belts in Factorio 2.1.21.
+Run `lua tests/preview_renderer.lua` to check blueprint artwork, original dimensions, placement colors, belt curves, underground entrances/exits and pipe connections. All eight belt curves have also been compared with actual placed belts in Factorio 2.1.21.
 
-Run `lua tests/belt-capacity.lua` for load-range boundaries, legacy migration, stack capacity, merge thresholds, grouping, downstream limits and physical collection paths. `python3 scripts/test-belt-capacity.py --factorio <binary> --data <game-data> --save <fixture.zip>` packages the current code and copies the fixture into a fresh temporary directory before running native integration tests: four directions, normal and legendary qualities, beacons, uranium pipes, power, independent outlets, disabled and in-range layouts, merge/split settings, failure diagnostics, GUI migration, output targeting, Apply parity and Undo.
+Run `lua tests/belt_capacity.lua` for load-range boundaries, legacy migration, stack capacity, merge thresholds, grouping, downstream limits and physical collection paths. `python3 scripts/test_belt_capacity.py --factorio <binary> --data <game-data> --save <fixture.zip>` packages the current code and copies the fixture into a fresh temporary directory before running native integration tests: four directions, normal and legendary qualities, beacons, uranium pipes, power, independent outlets, disabled and in-range layouts, merge/split settings, failure diagnostics, GUI migration, output targeting, Apply parity and Undo.
 
 Run `lua tests/throughput.lua` to check production, module quality, resource yields, stack capacity, belt merging in four layouts, per-side saturation and actual output belt counts.
 
-Run `lua tests/output-balancer.lua` to verify distribution through the generated physical entities, underground pairing, feedback, unequal incoming/outgoing counts and 1 to 32 outputs.
+Run `lua tests/output_balancer.lua` to verify distribution through the generated physical entities, underground pairing, feedback, unequal incoming/outgoing counts and 1 to 32 outputs.
 
-Run `lua tests/train-station.lua` to check 256 train/side configurations, six-chest loading geometry, pole coverage, underground pairing and station transforms.
+Run `lua tests/train_station.lua` to check 256 train/side configurations, six-chest loading geometry, pole coverage, underground pairing and station transforms.
 
-Run `lua tests/obstacles.lua` to check filtered terrain queries, spatial collision indexing and cached placement geometry. See [output performance measurements](docs/output-performance.md) for the isolated native benchmark and before/after results.
+Run `lua tests/obstacles.lua` to check filtered terrain queries, spatial collision indexing and cached placement geometry. See [output performance measurements](docs/output_performance.md) for the isolated native benchmark and before/after results.
 
-Run `lua tests/beacons.lua` to check beacon selection, permitted modules, qualities, profile attenuation, module requests, per-drill coverage differences and merged belt loads. `lua tests/beacon-rows.lua` checks both flanking rows, shared rows, continuity, rotated collision footprints, pipe channels, ore coverage, legacy density migration and blocked-row diagnostics. `lua tests/beacon-poles.lua` checks consumer supply, necessary wire bridges, empty branch removal, rotations and quality ranges after pole pruning.
+Run `lua tests/beacons.lua` to check beacon selection, permitted modules, qualities, profile attenuation, module requests, per-drill coverage differences and merged belt loads. `lua tests/beacon_rows.lua` checks both flanking rows, shared rows, continuity, rotated collision footprints, pipe channels, ore coverage, legacy density migration and blocked-row diagnostics. `lua tests/beacon_poles.lua` checks consumer supply, necessary wire bridges, empty branch removal, rotations and quality ranges after pole pruning.
 
 Validated in Factorio 2.1.21: robot-safe previews, live settings, exact mining placements, big drills, oil networks, terrain filling, obstacle avoidance, cancellation, undo and applying a preview after save/reload.
 
 ## Credits And License
 
-Based on **Mining Patch Planner** by **Rimbas**, with the planning engine from **Oil Outpost Planner 1.7.0** by **Coppermine**. The original MIT notices remain in [LICENSE](LICENSE) and [oil/vendor/LICENSE](oil/vendor/LICENSE). Integration details are in [oil/README.md](oil/README.md).
+Based on **Mining Patch Planner** by **Rimbas**, with the planning engine from **Oil Outpost Planner 1.7.0** by **Coppermine**. The original MIT notices remain in [license](license) and [oil/vendor/license](oil/vendor/license). Integration details are in [oil/readme.md](oil/readme.md).
 
-Repository: [Nowaterisenough/resource_outpost_planner](https://github.com/Nowaterisenough/resource_outpost_planner).
+Repository: [Nowaterisenough/FactorioModResourcePlanner](https://github.com/Nowaterisenough/FactorioModResourcePlanner).
 
-Run `python3 scripts/test-placement.py --factorio <binary> --data <game-data> --save <fixture.zip>` to verify shared facility/tree/rock cleanup, ordinary and forced copper connections, mixed qualities, existing electric networks, ghost revival, shoreline beacons, output-only placement and Undo in an isolated save copy.
+Run `python3 scripts/test_placement.py --factorio <binary> --data <game-data> --save <fixture.zip>` to verify shared facility/tree/rock cleanup, ordinary and forced copper connections, mixed qualities, existing electric networks, ghost revival, shoreline beacons, output-only placement and Undo in an isolated save copy.
 
 Fill options warn when their materials’ crafting recipes are locked, but remain selectable and allow preview/apply. Lava and oil oceans use foundation; Aquilo oceans use ice platforms through **Fill water**. Actual construction requires materials. Run `--suite terrain-warnings` to verify live research warnings and editable controls.
 
-Add `--suite scenario-matrix` to run 160 native obstruction and terrain scenarios, including all four oil-ocean tiles, Aquilo oceans, unresearched fill materials, independent fill/removal options, four output directions, stations, all four volcanic rock variants, forced placement and Undo. See the [scenario validation report](docs/scenario-validation.md).
+Add `--suite scenario-matrix` to run 160 native obstruction and terrain scenarios, including all four oil-ocean tiles, Aquilo oceans, unresearched fill materials, independent fill/removal options, four output directions, stations, all four volcanic rock variants, forced placement and Undo. See the [scenario validation report](docs/scenario_validation.md).
 
 Use `--suite lava-routes` for 34 native lava routing scenarios, including narrow exits, winding shores, forced output clicks, foundation placement, and live item flow from both sides of each mine outlet. Use `--scene lava-routes` for native screenshots of the narrow-exit and winding-shore cases. Forced output placement still respects terrain-fill settings.
 

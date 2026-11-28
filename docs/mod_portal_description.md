@@ -1,4 +1,4 @@
-# Resource Outpost Planner
+# Resource Planner
 
 Plan mining patches and oil outposts in one interface. Select resources, inspect a ground preview, adjust the settings, and click **Apply** when the layout is ready.
 
@@ -47,11 +47,11 @@ Maintained by **Nowaterisenough**. Based on **Mining Patch Planner** by **Rimbas
 
 Belt balancer layouts use **Raynquist's** designs from [Dogmai's balancer collection](https://github.com/dogmaisea/factorio-balancers), retaining splitter priorities, filters and underground belt connections.
 
-[Source code and issue tracker](https://github.com/Nowaterisenough/resource_outpost_planner)
+[Source code and issue tracker](https://github.com/Nowaterisenough/FactorioModResourcePlanner)
 
 ---
 
-# 资源开采规划器
+# Resource Planner
 
 在同一个界面中规划矿区与油田：先框选资源，查看地面预览，修改配置，满意后点击 **应用**。
 
@@ -101,4 +101,4 @@ Belt balancer layouts use **Raynquist's** designs from [Dogmai's balancer collec
 
 传送带均分布局采用 [Dogmai 均分蓝图集](https://github.com/dogmaisea/factorio-balancers)中的 **Raynquist** 设计，保留分流器优先级、过滤设置和地下带连接。
 
-[源码与问题反馈](https://github.com/Nowaterisenough/resource_outpost_planner)
+[源码与问题反馈](https://github.com/Nowaterisenough/FactorioModResourcePlanner)
