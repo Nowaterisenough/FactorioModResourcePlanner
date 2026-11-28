@@ -117,11 +117,17 @@ function station.geometry(inputs,choices,belt_name,weights)
 					if side==1 then y=-y;dir=(S-dir)%16 end
 					return add(name,x,y,dir)
 				end
-				-- Compact loader: branch the wagon's belt, then feed each pair of boxes.
+				-- Split into four equal branches: three feed chest pairs, one loops
+				-- back into the unused input of the first splitter.
 				feed(splitter,center,-6.5,S)
 				feed(splitter,center-1,-5.5,S)
 				feed(belt_name,center+.5,-5.5,E)
-				feed(belt_name,center+1.5,-5.5,S)
+				feed(splitter,center+1.5,-6,E)
+				feed(belt_name,center+2.5,-5.5,S)
+				feed(belt_name,center+2.5,-6.5,N)
+				feed(belt_name,center+2.5,-7.5,W)
+				feed(belt_name,center+1.5,-7.5,W)
+				feed(belt_name,center+.5,-7.5,S)
 				for pair=-2,2,2 do
 					feed(splitter,center+pair,-4.5,S)
 				end
