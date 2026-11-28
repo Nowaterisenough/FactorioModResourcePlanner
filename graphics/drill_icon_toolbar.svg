@@ -1,15 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <g id="planner-frame" fill="#e2e2e2" transform="scale(0.5714285714)">
-    <path d="M0 0h8v4H0z M16 0h8v4H16z M32 0h8v4H32z M48 0h8v4H48z
-             M0 52h8v4H0z M16 52h8v4H16z M32 52h8v4H32z M48 52h8v4H48z
-             M0 0h4v8H0z M0 16h4v8H0z M0 32h4v8H0z M0 48h4v8H0z
-             M52 0h4v8H52z M52 16h4v8H52z M52 32h4v8H52z M52 48h4v8H52z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56" fill="#e2e2e2">
+  <g id="selection-frame">
+    <path d="M0 0h8v3.5H3.5V8H0z M48 0h8v8h-3.5V3.5H48z
+             M0 48h3.5v4.5H8V56H0z M52.5 48H56v8h-8v-3.5h4.5z"/>
+    <path d="M15 0h8.5v3.5H15z M32.5 0H41v3.5h-8.5z
+             M15 52.5h8.5V56H15z M32.5 52.5H41V56h-8.5z
+             M0 15h3.5v8.5H0z M0 32.5h3.5V41H0z
+             M52.5 15H56v8.5h-3.5z M52.5 32.5H56V41h-3.5z"/>
   </g>
-  <g fill="#e2e2e2" transform="translate(4.45 4.45) scale(0.7)">
-    <path d="M6 7h4v18h3v3H3v-3h3z"/>
-    <path fill-rule="evenodd" d="M10 3h12a2 2 0 0 1 2 2v6H9V4a1 1 0 0 1 1-1zm3 3v2h7V6z"/>
-    <path d="M18.5 11h3v12h-3z"/>
-    <path d="m16 15 8-3v3l-8 3zm0 5 8-3v3l-8 3zm2.5 3h3L20 26z"/>
-    <path d="m14 28 2-2 3 1 1 3h-5zm10-3 3-2 3 3-2 4h-5l-1-3z"/>
+  <g id="drill-bit">
+    <path d="M18.5 11h19v6h-3.75v3.5h-11.5V17H18.5z"/>
+    <path d="M20.5 22h15v2l-13.25 5v-2.5H20.5z
+             M22.25 31.5l11.5-4.5v4.5L22.25 36z
+             M23.5 38l10-4v2L28 45.5z"/>
   </g>
 </svg>
