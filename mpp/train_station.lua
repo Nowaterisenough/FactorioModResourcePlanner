@@ -30,10 +30,52 @@ function station.output_count(choices,belt_name)
 		or choices.output_loading_side_choice=="single" and 1 or 2)
 end
 
-function station.choices(choices)
-	return {output_station_choice=true,output_locomotive_count_choice=choices.output_locomotive_count_choice or 2,
-		output_wagon_count_choice=choices.output_wagon_count_choice or 4,
-		output_loading_side_choice=choices.output_loading_side_choice or "double"}
+station.choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice",
+	"output_loading_side_choice", "station_chest_choice", "station_chest_quality_choice",
+	"station_inserter_choice", "station_inserter_quality_choice"}
+
+function station.copy_choices(choices, target)
+	target = target or {}
+	for _, field in ipairs(station.choice_fields) do target[field] = choices[field] end
+	return target
+end
+
+local equipment_types = {
+	chest = {{filter="type", type="container"}, {filter="type", type="logistic-container"}},
+	inserter = {{filter="type", type="inserter"}},
+}
+local equipment_options = {}
+
+local function reaches_tile(position, y)
+	local dx, dy = position.x or position[1], position.y or position[2]
+	return math.floor(dx + 0.5) == 0 and math.floor(dy + 0.5) == y
+end
+
+function station.equipment_options(kind)
+	if equipment_options[kind] then return equipment_options[kind] end
+	local options = {names={}, filters={}}
+	for name, proto in pairs(prototypes.get_entity_filtered(equipment_types[kind])) do
+		if not util.check_filtered(proto) and proto.tile_width == 1 and proto.tile_height == 1
+			and (kind == "chest" or (reaches_tile(proto.inserter_pickup_position, -1) and reaches_tile(proto.inserter_drop_position, 1))) then
+			options.names[name] = true
+			options.filters[#options.filters+1] = {filter="name", name=name}
+			if not options.default or name < options.default then options.default = name end
+		end
+	end
+	local preferred = kind == "chest" and {"steel-chest"} or {"bulk-inserter", "fast-inserter"}
+	for _, name in ipairs(preferred) do
+		if options.names[name] then options.default = name; break end
+	end
+	equipment_options[kind] = options
+	return options
+end
+
+function station.equipment_choice(choices, kind)
+	local options = station.equipment_options(kind)
+	local name = choices["station_"..kind.."_choice"]
+	local quality = choices["station_"..kind.."_quality_choice"] or "normal"
+	if not script.feature_flags.quality or not prototypes.quality[quality] then quality = "normal" end
+	return options.names[name] and name or options.default, quality
 end
 
 function station.geometry(inputs,choices,belt_name,weights)
@@ -46,8 +88,11 @@ function station.geometry(inputs,choices,belt_name,weights)
  if through then reference,err=bank.geometry(inputs,wagons,belt_name,weights)
  else reference,err=balancer.geometry(inputs,outputs,belt_name,"matrix") end
 	if not reference then return nil,err end
-	local inserter=prototypes.entity["bulk-inserter"] and "bulk-inserter" or "fast-inserter"
-	for _,name in ipairs{"straight-rail","train-stop","steel-chest","medium-electric-pole",inserter} do
+	local chest, chest_quality = station.equipment_choice(choices, "chest")
+	local inserter, inserter_quality = station.equipment_choice(choices, "inserter")
+	if not chest then return nil,{"mpp.output_station_equipment", {"mpp.output_station_chest"}} end
+	if not inserter then return nil,{"mpp.output_station_equipment", {"mpp.output_station_inserter"}} end
+	for _,name in ipairs{"straight-rail","train-stop","medium-electric-pole"} do
 		if not prototypes.entity[name] then return nil,{"mpp.output_station_equipment",name} end
 	end
 	local specs,keepout={},{}
@@ -152,9 +197,9 @@ function station.geometry(inputs,choices,belt_name,weights)
 		for i=1,wagons do
 			for offset=-2.5,2.5 do
 				local x=cargo_x(i)+offset
-				add(inserter,x,side*1.5,direction)
-				add("steel-chest",x,side*2.5,N)
-				add(inserter,x,side*3.5,direction)
+				add(inserter,x,side*1.5,direction).quality = inserter_quality
+				add(chest,x,side*2.5,N).quality = chest_quality
+				add(inserter,x,side*3.5,direction).quality = inserter_quality
 			end
 		end
 		for i=0,wagons do add("medium-electric-pole",cargo_x(1)-3.5+7*i,side*2.5,N) end
@@ -193,7 +238,7 @@ function station.cursor_entities(layout,direction,mirror)
 	for i,piece in ipairs(layout.specs) do
 		local p=station.transform_piece(piece,direction,mirror)
 		-- Rail blueprint coordinates use odd tile centers within the absolute two-tile grid.
-		entities[i]={entity_number=i,name=p.name,position={x=p.x+1,y=p.y+1},direction=p.direction,
+		entities[i]={entity_number=i,name=p.name,quality=p.quality,position={x=p.x+1,y=p.y+1},direction=p.direction,
 			orientation=p.orientation,type=p.type,input_priority=p.input_priority,output_priority=p.output_priority,filter=p.filter,
 			tags={mpp_station_cursor=true}}
 	end
@@ -216,7 +261,7 @@ function station.plan(state,route)
 	for _,piece in ipairs(layout.specs) do
 		local p=station.transform_piece(piece,direction,mirror)
 		local x,y=grid(anchor.x+p.x,anchor.y+p.y)
-		local spec={name=p.name,grid_x=x,grid_y=y,direction=world_direction(p.direction),
+		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(p.direction),
 			type=p.type,orientation=p.orientation,thing=p.thing,input_priority=p.input_priority,
 			output_priority=p.output_priority,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail}
 		if not obstacles.can_place(state,p.name,{x=anchor.x+p.x,y=anchor.y+p.y},p.direction) then

@@ -1,6 +1,7 @@
 local pole_connections = require("mpp.pole_connections")
 local mpp_util = require("mpp.mpp_util")
 local belt_planner = require("mpp.belt_planner")
+local train_station = require("mpp.train_station")
 local preview = require("mpp.preview")
 
 local task_runner = {}
@@ -91,7 +92,7 @@ local function mining_patch_step(state)
 		if debugadapter then
 			player_data.last_state = state
 		else
-			player_data.last_state = {
+			player_data.last_state = train_station.copy_choices(state, {
 				type = state.type,
 				player = state.player,
 				surface = state.surface,
@@ -109,10 +110,6 @@ local function mining_patch_step(state)
 				miner = state.belt_merge_choice and state.miner or nil,
 				output_balance_choice = state.output_balance_choice,
 				output_belt_count_choice = state.output_belt_count_choice,
-				output_station_choice = state.output_station_choice,
-				output_locomotive_count_choice = state.output_locomotive_count_choice,
-				output_wagon_count_choice = state.output_wagon_count_choice,
-				output_loading_side_choice = state.output_loading_side_choice,
 				balanced_output_count = state.balanced_output_count,
 				belt_planner_belts = state.belt_planner_belts,
 				_preview_rectangle = state._preview_rectangle,
@@ -133,7 +130,7 @@ local function mining_patch_step(state)
 				_ore_filter_reserved = state._ore_filter_reserved,
 				_render_objects = state._render_objects,
 				_lane_info_rendering = state._lane_info_rendering,
-			}
+			})
 		end
 
 		state.player.play_sound{path="utility/build_blueprint_large"}

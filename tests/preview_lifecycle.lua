@@ -93,6 +93,7 @@ assert(not data.preview and calls.destroyed==2,"completed construction left stal
 -- A configuration reset discards the overlay after validation has queued the
 -- real build. Its error must neither crash nor invalidate a replacement draft.
 package.loaded["mpp.pole_connections"]={}
+package.loaded["mpp.train_station"]={}
 package.loaded["mpp.mpp_util"]={}
 local runner=require("mpp.task_runner")
 algorithm.layouts={simple={tick=function() return false end}}

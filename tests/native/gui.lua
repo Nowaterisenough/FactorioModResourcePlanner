@@ -94,7 +94,7 @@ script.on_nth_tick(1,function()
   for _,child in pairs(p.gui.screen.mpp_settings_frame.children) do assert(child.type~="tabbed-pane") end
   local old=p.gui.screen.mpp_settings_frame
   d.gui.workflow_version=18;gui.show_interface(p)
-  assert(not old.valid and d.gui.workflow_version==23,"old GUI not rebuilt")
+  assert(not old.valid and d.gui.workflow_version==24,"old GUI not rebuilt")
   assert(gui_test_quality_badge(d.gui.selections.miner.pumpjack)=="quality/normal","oil equipment quality badge is missing or inherits drill quality")
   assert(gui_test_quality_badge(d.gui.selections.miner["big-mining-drill"])=="quality/legendary","drill quality badge changed")
   assert(c.remove_entities_choice==false and c.belt_load_max_choice==1.1,"GUI migration changed settings")

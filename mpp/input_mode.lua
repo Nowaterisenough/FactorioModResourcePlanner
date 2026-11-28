@@ -32,7 +32,7 @@ function input_mode.output_specification(data, player)
 		spec = data.last_state and common.create_belt_planner_specification(data.last_state)
 	end
 	if spec and (not player or spec.surface == player.surface) then
-		spec.station_choices=data.choices.output_station_choice and train_station.choices(data.choices) or nil
+		spec.station_choices=data.choices.output_station_choice and train_station.copy_choices(data.choices) or nil
 		spec.output_count=spec.station_choices and train_station.output_count(data.choices)
 			or data.choices.output_balance_choice and output_balancer.output_count(spec,data.choices) or nil
 		return spec

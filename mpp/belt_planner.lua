@@ -123,7 +123,10 @@ function belt_planner.update_blueprint(player, spec)
 		local layout,err=train_station.geometry(spec.count,spec.station_choices,spec.belt_choice)
 		if not layout then player.print(err);return end
 		local direction=data.belt_cursor_direction or NORTH
+		local choices = spec.station_choices
 		local signature=table.concat({station_cursor_version,spec.count,layout.locomotives,layout.wagons,layout.outputs,spec.belt_choice,
+			choices.station_chest_choice or "",choices.station_chest_quality_choice or "normal",
+			choices.station_inserter_choice or "",choices.station_inserter_quality_choice or "normal",
 			direction,tostring(data.belt_cursor_mirror)},":")
 		if data.belt_cursor_station_signature==signature and #entities==#layout.specs and station_grid_matches(stack) then return stack end
 		data.belt_cursor_station_signature=signature
@@ -262,7 +265,7 @@ function belt_planner.create_state(spec, target, choices)
 	end
 	local x,y = grid_position(spec,pos)
 	local direction = util.clamped_rotation(-defines.direction[spec.direction_choice]-EAST, target.direction)
-	return {
+	return train_station.copy_choices(choices, {
 		type="belt_planner", player=spec.player, surface=spec.surface, coords=c,
 		preview_warning=belt_load.output_warning(spec.minimum_output_count,outputs,loss),
 		direction_choice=spec.direction_choice, belt_specification=spec,
@@ -273,10 +276,6 @@ function belt_planner.create_state(spec, target, choices)
 		_force_build_mode=choices._force_build_mode,
 		output_balance_choice=choices.output_balance_choice==true,
 		output_belt_count_choice=choices.output_belt_count_choice or output_balancer.default_count,
-		output_station_choice=choices.output_station_choice==true,
-		output_locomotive_count_choice=choices.output_locomotive_count_choice or 2,
-		output_wagon_count_choice=choices.output_wagon_count_choice or 4,
-		output_loading_side_choice=choices.output_loading_side_choice or "double",
 		cliff_mode_choice=choices.cliff_mode_choice, terrain_mode_choice=choices.terrain_mode_choice,
 		space_landfill_choice=choices.space_landfill_choice,
 		avoid_obstacles_choice=choices.avoid_obstacles_choice,
@@ -288,7 +287,7 @@ function belt_planner.create_state(spec, target, choices)
 		deconstruction_choice=choices.deconstruction_choice, landfill_choice=choices.landfill_choice,
 		_previous_state=choices._previous_state, _collected_ghosts=choices._collected_ghosts,
 		_deconstruction_orders=choices._deconstruction_orders,
-	}
+	})
 end
 
 local function world(state, x, y)

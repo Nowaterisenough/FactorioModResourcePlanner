@@ -82,6 +82,10 @@ local belt_load = require("mpp.belt_load")
 ---@field output_balance_choice boolean
 ---@field output_belt_count_choice number
 ---@field output_station_choice boolean
+---@field station_chest_choice string
+---@field station_chest_quality_choice string
+---@field station_inserter_choice string
+---@field station_inserter_quality_choice string
 ---@field output_locomotive_count_choice number
 ---@field output_wagon_count_choice number
 ---@field output_loading_side_choice "single"|"double"
@@ -186,6 +190,10 @@ conf.default_config = {
 		output_balance_choice = false,
 		output_belt_count_choice = 8,
 		output_station_choice = false,
+		station_chest_choice = "steel-chest",
+		station_chest_quality_choice = "normal",
+		station_inserter_choice = "bulk-inserter",
+		station_inserter_quality_choice = "normal",
 		output_locomotive_count_choice = 2,
 		output_wagon_count_choice = 4,
 		output_loading_side_choice = "double",
@@ -274,6 +282,8 @@ local quality_settings = {
 	"space_belt_quality",
 	"pole_quality",
 	"logistics_quality",
+	"station_chest_quality",
+	"station_inserter_quality",
 	"module_quality",
 	"beacon_quality",
 	"beacon_module_quality",

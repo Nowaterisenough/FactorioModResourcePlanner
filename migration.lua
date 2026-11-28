@@ -4,6 +4,7 @@ local enums = require("mpp.enums")
 local preview = require("mpp.preview")
 local belt_load = require("mpp.belt_load")
 local equipment_fields={miner_choice="entity",belt_choice="entity",pole_choice="entity",pipe_choice="entity",
+	station_chest_choice="entity",station_inserter_choice="entity",
 	logistics_choice="entity",beacon_choice="entity",ore_filter_resource_choice="entity",module_choice="item",beacon_module_choice="item"}
 
 local function missing(kind,name)

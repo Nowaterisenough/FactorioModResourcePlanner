@@ -96,6 +96,9 @@ function preview.update_gui(data)
 		if ui.output_station_toggle and ui.output_station_toggle.valid then
 			ui.output_station_toggle.enabled=enabled
 			for _,field in pairs(ui.output_train_fields) do field.enabled=enabled and train end
+			for kind,button in pairs(ui.station_equipment or {}) do
+				button.enabled=enabled and train and data.choices["station_"..kind.."_choice"]~=nil
+			end
 			for side,button in pairs(ui.output_loading_buttons) do
 				button.enabled=enabled and train
 				button.style=side==(data.choices.output_loading_side_choice or "double") and "mpp_tool_button_active" or "button"

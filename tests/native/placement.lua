@@ -274,13 +274,36 @@ script.on_nth_tick(1,function()
   t.phase="station-base"
  elseif t.phase=="station-base" then
   assert(v.ready)
+  assert(preview.give_belt_planner(d))
+  local function select_equipment(kind, name, quality)
+   local button = d.gui.station_equipment[kind]
+   assert(button.enabled and button.elem_type == "entity-with-quality")
+   button.elem_value = {name=name, quality=quality}
+   script.get_event_handler(defines.events.on_gui_elem_changed){player_index=p.index, element=button}
+  end
+  select_equipment("chest", "iron-chest", "normal")
+  select_equipment("inserter", "fast-inserter", "legendary")
+  select_equipment("chest", "iron-chest", "rare")
+  local counts = {}
+  for _, entity in ipairs(p.cursor_stack.get_blueprint_entities()) do
+   counts[entity.name] = (counts[entity.name] or 0) + 1
+   if entity.name == "iron-chest" then assert(entity.quality == "rare") end
+   if entity.name == "fast-inserter" then assert(entity.quality == "legendary") end
+  end
+  assert(counts["iron-chest"] == 12 and counts["fast-inserter"] == 24)
   preview.set_belt_target(d,{position={x=101,y=21},direction=defines.direction.south});t.phase="station-ready"
  elseif t.phase=="station-ready" then
   assert(v.ready,"station preview failed: "..helpers.table_to_json(v.error or {}))
   t.station_expected={}
+  local chests, arms = 0, 0
   for _,spec in ipairs(v.specs) do
-   if spec.inner_name=="straight-rail" or spec.inner_name=="train-stop" then t.station_expected[#t.station_expected+1]=spec end
+   if spec.inner_name=="iron-chest" then assert(spec.quality=="rare"); chests=chests+1
+   elseif spec.inner_name=="fast-inserter" then assert(spec.quality=="legendary"); arms=arms+1 end
+   if spec.inner_name=="straight-rail" or spec.inner_name=="train-stop" or spec.inner_name=="iron-chest" or spec.inner_name=="fast-inserter" then
+    t.station_expected[#t.station_expected+1]=spec
+   end
   end
+  assert(chests==12 and arms==24,"station preview lost selected equipment")
   script.get_event_handler(defines.events.on_gui_click){player_index=1,element=d.gui.preview_apply,
    shift=true,control=true,button=defines.mouse_button_type.left}
   t.phase="station-applied"
@@ -290,11 +313,11 @@ script.on_nth_tick(1,function()
   for _,s in ipairs(t.station_expected) do
    local found=false
    for _,e in pairs(t.surface.find_entities_filtered{type="entity-ghost",position=s.position,radius=.05}) do
-    if e.ghost_name==s.inner_name and e.direction==s.direction then found=true end
+    if e.ghost_name==s.inner_name and e.direction==s.direction and e.quality.name==(s.quality or "normal") then found=true end
    end
    assert(found,"native forced station differs from preview: "..helpers.table_to_json(s))
   end
-  log("PLACEMENT station Apply modifier and rail/stop preview parity PASS")
+  log("PLACEMENT station cursor, preview and forced ghosts: 12 rare iron chests and 24 legendary fast inserters PASS")
   script.get_event_handler(defines.events.on_gui_click){player_index=1,element=d.gui.undo_button,button=defines.mouse_button_type.left}
   d.choices.output_station_choice=false;d.choices.remove_entities_choice=true
   d.choices.remove_trees_choice=true;d.choices.remove_rocks_choice=true

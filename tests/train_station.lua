@@ -9,6 +9,7 @@ function table.deepcopy(t)
 end
 local function prototype(name,kind,w,h)
 	local p={name=name,type=kind,tile_width=w,tile_height=h,belt_speed=.09375,
+		items_to_place_this={{name=name}},
 		collision_box={left_top={x=-w/2+.1,y=-h/2+.1},right_bottom={x=w/2-.1,y=h/2-.1}},
 		has_flag=function() return false end,max_underground_distance=9}
 	prototypes.entity[name]=p
@@ -24,9 +25,27 @@ prototype("rail-chain-signal","rail-chain-signal",1,1)
 prototype("locomotive","locomotive",2,6)
 prototype("cargo-wagon","cargo-wagon",2,5)
 prototype("steel-chest","container",1,1)
-prototype("bulk-inserter","inserter",1,1)
+local arm = prototype("bulk-inserter","inserter",1,1)
+arm.inserter_pickup_position, arm.inserter_drop_position = {0,-1}, {0,1.2}
+local long_arm = prototype("long-handed-inserter","inserter",1,1)
+long_arm.inserter_pickup_position, long_arm.inserter_drop_position = {0,-2}, {0,2.2}
+prototype("storage-chest","logistic-container",1,1)
+prototype("warehouse","container",3,3)
+function prototypes.get_entity_filtered(filters)
+	local result = {}
+	for name, proto in pairs(prototypes.entity) do
+		for _, filter in ipairs(filters) do
+			if proto.type == filter.type then result[name] = proto end
+		end
+	end
+	return result
+end
 prototype("medium-electric-pole","electric-pole",1,1)
 local station=require("mpp.train_station")
+assert(station.equipment_options("chest").names["storage-chest"] and not station.equipment_options("chest").names.warehouse)
+assert(not station.equipment_options("inserter").names["long-handed-inserter"])
+local fallback, quality = station.equipment_choice({station_inserter_choice="removed-arm",station_inserter_quality_choice="legendary"}, "inserter")
+assert(fallback=="bulk-inserter" and quality=="normal", "base-only fallback after removing equipment")
 local util=require("mpp.mpp_util")
 local function key(x,y) return x..","..y end
 local cases,arms=0,0

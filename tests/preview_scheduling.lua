@@ -1,6 +1,7 @@
 -- Coalesce budgeted preview steps without running heavy successors or another
 -- player's queued work in the same scheduling slot.
 package.loaded["mpp.pole_connections"]={}
+package.loaded["mpp.train_station"]={}
 package.loaded["mpp.mpp_util"]={}
 package.loaded["mpp.belt_planner"]={}
 local completed=0

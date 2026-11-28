@@ -1,5 +1,6 @@
 local pole_connections = require("mpp.pole_connections")
 local planner = require("mpp.belt_planner")
+local train_station = require("mpp.train_station")
 local builder = require("mpp.builder")
 local common = require("layouts.common")
 local capacity = require("mpp.belt_capacity")
@@ -95,8 +96,9 @@ function output.apply(data,mode,facility_removal)
 	source._collected_ghosts=state._collected_ghosts
 	source._deconstruction_orders=state._deconstruction_orders
 	source.balanced_output_count=state.balanced_output_count
-	for _,field in ipairs{"output_station_choice","output_locomotive_count_choice","output_wagon_count_choice",
-		"output_loading_side_choice","output_balance_choice","output_belt_count_choice"} do source[field]=data.choices[field] end
+	train_station.copy_choices(data.choices,source)
+	source.output_balance_choice=data.choices.output_balance_choice
+	source.output_belt_count_choice=data.choices.output_belt_count_choice
 	return true
 end
 

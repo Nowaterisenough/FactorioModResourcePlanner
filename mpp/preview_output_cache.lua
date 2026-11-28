@@ -25,8 +25,8 @@ local function options(choices)
 	return result
 end
 
-local output_options={belt_planner_choice=true,output_station_choice=true,output_balance_choice=true,
-	output_locomotive_count_choice=true,output_wagon_count_choice=true,output_loading_side_choice=true,output_belt_count_choice=true}
+local output_options={belt_planner_choice=true,output_balance_choice=true,output_belt_count_choice=true}
+for _, field in ipairs(train_station.choice_fields) do output_options[field] = true end
 local function mining_output_budget(choices)
 	if not choices.belt_merge_choice then return nil end
 	return choices.output_station_choice and train_station.output_count(choices)

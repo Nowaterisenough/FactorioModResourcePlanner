@@ -20,7 +20,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 23
+local workflow_version = 24
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -735,6 +735,14 @@ function gui.create_interface(player)
 		local button=loading_row.add{type="button",caption={"mpp.output_loading_"..side},tags={mpp_output_loading=side}}
 		button.style.width=108;button.style.height=28
 		player_gui.output_loading_buttons[side]=button
+	end
+	local equipment_row = output.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+	player_gui.station_equipment = {}
+	for _, kind in ipairs{"chest", "inserter"} do
+		equipment_row.add{type="label",caption={"mpp.output_station_"..kind}}
+		player_gui.station_equipment[kind] = equipment_row.add{type="choose-elem-button",style="slot_button",
+			elem_type=script.feature_flags.quality and "entity-with-quality" or "entity",
+			elem_filters=train_station.equipment_options(kind).filters,tags={mpp_station_equipment=kind}}
 	end
 
 	local footer=frame.add{type="flow",direction="vertical"}
@@ -1537,6 +1545,14 @@ local function update_oil_selection(player)
 	end
 end
 
+local function update_station_equipment(player, choices, kind, button)
+	local name, quality = train_station.equipment_choice(choices, kind)
+	if not player.force.is_quality_unlocked(quality) then quality = "normal" end
+	choices["station_"..kind.."_choice"] = name
+	choices["station_"..kind.."_quality_choice"] = quality
+	button.elem_value = script.feature_flags.quality and name and {name=name, quality=quality} or name
+end
+
 local function update_selections(player)
 	---@type PlayerData
 	local player_data = storage.players[player.index]
@@ -1599,6 +1615,9 @@ local function update_selections(player)
 	end
 	player_data.belt_load_invalid=not belt_capacity.valid_range(belt_capacity.ratios(choices))
 	player_data.gui.output_station_toggle.state=choices.output_station_choice
+	for kind, button in pairs(player_data.gui.station_equipment) do
+		update_station_equipment(player, choices, kind, button)
+	end
 	player_data.gui.output_balance_toggle.state=choices.output_station_choice or choices.output_balance_choice
 	if not player_data.output_count_invalid or choices.output_station_choice then
 		player_data.gui.output_count.text=tostring(choices.output_station_choice and train_station.output_count(choices) or choices.output_belt_count_choice)
@@ -1697,6 +1716,7 @@ local function on_gui_click(event)
 		if type(key)=="string" and key:sub(1,4)=="mpp_" then ours=true; break end
 	end
 	if not ours then return end
+	if evt_ele_tags.mpp_station_equipment then return end -- The picker commits on_gui_elem_changed.
 	if evt_ele_tags.mpp_drop_down or evt_ele_tags.mpp_checkbox then return end
 	if evt_ele_tags.mpp_close then gui.hide_interface(player); algorithm.on_gui_close(player_data); return end
 	if player_data.preview and player_data.preview.applying then return end
@@ -1941,6 +1961,14 @@ local function on_gui_selection_state_changed(event)
 end
 script.on_event(defines.events.on_gui_selection_state_changed, on_gui_selection_state_changed)
 
+local function update_output_cursor(player,data)
+	preview.update_gui(data)
+	if data.input_mode=="output" then
+		local spec=input_mode.output_specification(data,player)
+		if spec then belt_planner.update_blueprint(player,spec) end
+	end
+end
+
 ---@param event EventData.on_gui_elem_changed
 local function on_gui_elem_changed(event)
 	local element = event.element
@@ -1949,7 +1977,20 @@ local function on_gui_elem_changed(event)
 	local player_data = storage.players[event.player_index]
 	if player_data.preview and player_data.preview.applying then return end
 	local evt_ele_tags = element.tags
-	if evt_ele_tags.mpp_oil_module then
+	if evt_ele_tags.mpp_station_equipment then
+		local kind = evt_ele_tags.mpp_station_equipment
+		local value = element.elem_value
+		local name = type(value) == "table" and value.name or value
+		local quality = type(value) == "table" and value.quality or "normal"
+		if element.enabled and train_station.equipment_options(kind).names[name] and player.force.is_quality_unlocked(quality) then
+			player_data.choices["station_"..kind.."_choice"] = name
+			player_data.choices["station_"..kind.."_quality_choice"] = quality
+			preview.request(player_data,true)
+			update_output_cursor(player,player_data)
+		else
+			update_station_equipment(player,player_data.choices,kind,element)
+		end
+	elseif evt_ele_tags.mpp_oil_module then
 		local choices = oil_config.get(player_data).choices
 		local action = evt_ele_tags.value
 		local value = element.elem_value
@@ -1982,14 +2023,6 @@ local function on_gui_elem_changed(event)
 end
 
 script.on_event(defines.events.on_gui_elem_changed, on_gui_elem_changed)
-
-local function update_output_cursor(player,data)
-	preview.update_gui(data)
-	if data.input_mode=="output" then
-		local spec=input_mode.output_specification(data,player)
-		if spec then belt_planner.update_blueprint(player,spec) end
-	end
-end
 
 script.on_event(defines.events.on_gui_checked_state_changed,function(event)
 	local data=storage.players[event.player_index]

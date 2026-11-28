@@ -1240,7 +1240,7 @@ function common.create_belt_planner_specification(state)
 		lane_capacity = required and common.get_belt_capacity_multiplier(state) or nil,
 		output_count = state.output_station_choice and train_station.output_count(state)
 			or state.output_balance_choice and state.output_belt_count_choice or nil,
-		station_choices = state.output_station_choice and train_station.choices(state) or nil,
+		station_choices = state.output_station_choice and train_station.copy_choices(state) or nil,
 		ore_filter_reserved = state._ore_filter_reserved,
 		count = 0,
 		ungrouped = true,
