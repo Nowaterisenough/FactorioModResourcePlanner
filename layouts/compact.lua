@@ -73,11 +73,13 @@ function layout:_placement_attempt(state, attempt)
 	local heuristic = self:_get_miner_placement_heuristic(state)
 
 	local row_index = 1
-	for y_float = shift_y, state.coords.th + size, size + 0.5 do
+	local last_x = state.coords.tw + common.drill_scan_margin(state, 0)
+	local last_y = state.coords.th + common.drill_scan_margin(state, size)
+	for y_float = shift_y, last_y, size + 0.5 do
 		local y = ceil(y_float)
 		local column_index = 1
 		lane_layout[#lane_layout+1] = {y = y, row_index = row_index}
-		for x = shift_x, state.coords.tw, size do
+		for x = shift_x, last_x, size do
 			local tile = grid:get_tile(x, y) --[[@as GridTile]]
 			local miner = {
 				x = x,

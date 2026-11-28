@@ -98,6 +98,7 @@ local function large_begin()
  local choices=large_data.choices
  choices.layout_choice=c.dense and "super_compact" or "compact";choices.mining_layout_choice=choices.layout_choice;choices.miner_choice="big-mining-drill"
  choices.direction_choice=c.direction;choices.miner_quality_choice=c.quality
+ choices.coverage_choice=c.overfill==true
  choices.module_choice=c.module;choices.module_quality_choice=c.module_quality or "normal"
  choices.beacon_choice=c.beacons and "beacon" or "none";choices.beacon_quality_choice=c.beacon_quality or "normal"
  choices.beacon_module_choice="speed-module-3";choices.beacon_module_quality_choice=c.beacon_module_quality or "normal"

@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 18 -- Coverage includes the final item of each grid pass.
+local geometry_revision = 19 -- Overfill keeps every productive drill in the chosen pattern.
 
 local hazard_names
 

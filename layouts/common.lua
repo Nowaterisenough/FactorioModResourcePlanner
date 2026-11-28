@@ -26,15 +26,15 @@ function common.simple_miner_placement(miner)
 	end
 end
 
----@param miner MinerStruct
----@return HeuristicMinerPlacement
-function common.overfill_miner_placement(miner)
-	local leech = miner.area_sq * 0.20
-	local leech2 = miner.size_sq
-	
-	return function(tile)
-		return tile.neighbors_inner > 0 or tile.neighbors_outer > leech or tile.neighbors_outer > leech2
-	end
+---@param tile GridTile
+function common.overfill_miner_placement(tile)
+	return tile.neighbors_outer > 0
+end
+
+-- A drill's top-left tile can lie outside the patch and still reach its last ore tile.
+function common.drill_scan_margin(state, margin)
+	if state.coverage_choice then return max(margin, -state.miner.extent_negative) end
+	return margin
 end
 
 ---@param heuristic HeuristicsBlock
@@ -56,18 +56,10 @@ end
 
 ---@param heuristic HeuristicsBlock
 ---@param miner MinerStruct
----@param coords Coords
-function common.overfill_layout_heuristic(heuristic, miner, coords)
-	local centricity = 1 / (1 + log(1 + heuristic.centricity, 20))
-	local outer_density = 1 + log(heuristic.outer_density + 1, 10)
-	local drills = 1 + log(heuristic.drill_count ^ 0.5, 2)
-	local value = 1
-		* drills
-		* outer_density
-		* centricity
-		* heuristic.resource_sum_deviation
-		* (0.75 ^ heuristic.penalty)
-	return value
+function common.overfill_layout_heuristic(heuristic, miner)
+	-- Break count ties by the number of ore tiles in reach of the drills.
+	local count = heuristic.drill_count
+	return count + heuristic.outer_neighbor_sum / (1 + count * miner.area_sq)
 end
 
 ---@param attempt PlacementAttempt

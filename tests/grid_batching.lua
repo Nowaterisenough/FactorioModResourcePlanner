@@ -37,3 +37,22 @@ for _,n in ipairs{0,1,1639,1640,1641,3279,1636,3275} do
 	assert(coverage==25*n,"incomplete drill coverage in strip of "..n)
 end
 print("Grid batching: resource and convolution boundaries passed")
+
+-- A 13x13 mining area allows three rows of three 5x5 drills to share one ore tile.
+local capacity_rows=require("layouts.capacity_rows")
+for _,direction in ipairs{"north","south","east","west"} do
+	for _,overfill in ipairs{false,true} do
+		local state={resources={{valid=true,name="ore",amount=100,position={x=.5,y=.5}}},
+			coords={x1=.5,y1=.5,gx=-.5,gy=-.5,w=1,h=1},direction_choice=direction,
+			performance_scaling=1,coverage_choice=overfill,miner_stride=5,_capacity_tight_big=true,_capacity_gap=1,
+			miner={size=5,size_sq=25,area=13,area_sq=169,extent_negative=-4,extent_positive=8,middle=2,x=2,y=2}}
+		capacity_rows:initialize_grid(state)
+		local step="process_grid"
+		while step~="prepare_miner_layout" do
+			local result=capacity_rows[step](capacity_rows,state)
+			if result~=true then step=result end
+		end
+		assert(#state.best_attempt.miners==(overfill and 9 or 1),"wrong single-tile drill count in "..direction)
+		for _,miner in ipairs(state.best_attempt.miners) do assert(miner.tile.neighbors_outer==1) end
+	end
+end

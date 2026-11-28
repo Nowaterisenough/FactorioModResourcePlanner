@@ -68,11 +68,30 @@ function layout:initialize_capacity_layout(state)
 	return "initialize_grid"
 end
 
+function layout:prepare_layout_attempts(state)
+	if not (state.coverage_choice and state._capacity_tight_big) then
+		return simple.prepare_layout_attempts(self,state)
+	end
+	-- Try every translation of the facing row pair, including starts outside
+	-- the patch where the first drill can just reach the outermost ore tile.
+	local first = 1-state.miner.extent_positive
+	local period = 2*state.miner.size+state._capacity_gap
+	-- The lower drill may reach the first ore tile even when its partner cannot.
+	local first_pair = first-state.miner.size-row_gap(state,1)
+	local attempts = {}
+	for sy=first_pair, first_pair+period-1 do
+		for sx=first, first+state.miner_stride-1 do
+			attempts[#attempts+1]={sx,sy}
+		end
+	end
+	state.attempts, state.attempt_index, state.best_attempt_index = attempts, 1, 1
+	return "layout_attempts"
+end
+
 function layout:_placement_attempt(state,attempt,rank_only)
 	local M,C=state.miner,state.coords
-	-- The default score uses only density, bounds and the first row/column.
-	-- Coverage scoring and debug exports need the full per-miner statistics.
-	local count_only=rank_only and not state.coverage_choice and not state.debug_dump
+	-- Both scoring modes can rank the offsets before allocating individual drill records.
+	local count_only=rank_only and not state.debug_dump
 	local miners,postponed,lanes={},{},{}
 	local H=common.init_heuristic_values()
 	local sx,sy=attempt[1],attempt[2]
@@ -82,13 +101,15 @@ function layout:_placement_attempt(state,attempt,rank_only)
 	local line,visited,drills=1,0,0
 	local first_row,first_column=false,false
 	local y=sy
-	while y<=C.th+M.size-1 do
+	local last_y = C.th + common.drill_scan_margin(state, M.size-1)
+	local last_x = C.tw + common.drill_scan_margin(state, M.size)
+	while y<=last_y do
 		local row_x=sx+(stagger and line%2==0 and floor(M.size/2) or 0)
 		local direction=state._capacity_tight_big and line%2==0 and N or S
 		if not count_only then lanes[line]={y=y,row_index=line,start_x=row_x} end
 		local column=1
 		local row=state.grid[y]
-		for x=row_x,C.tw+M.size,state.miner_stride do
+		for x=row_x,last_x,state.miner_stride do
 			local tile=row and row[x]
 			if tile and not tile.forbidden and tile.neighbors_outer>0 then
 				local placed=heuristic(tile)

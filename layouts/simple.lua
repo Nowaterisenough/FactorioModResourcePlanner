@@ -432,7 +432,7 @@ end
 
 function layout:_get_miner_placement_heuristic(state)
 	if state.coverage_choice then
-		return common.overfill_miner_placement(state.miner)
+		return common.overfill_miner_placement
 	else
 		return common.simple_miner_placement(state.miner)
 	end
@@ -468,11 +468,13 @@ function layout:_placement_attempt(state, attempt)
 	local y = shift_y
 	-- for y = shift_y, state.coords.th + size, size * 2 + pole_gap do
 	
-	while y < state.coords.th + size do
+	local last_y = state.coords.th + common.drill_scan_margin(state, size-1)
+	local last_x = state.coords.tw + common.drill_scan_margin(state, size+1)
+	while y <= last_y do
 		local column_index = 1
 		lane_layout[#lane_layout+1] = {y = y, row_index = row_index}
 		
-		for x = shift_x, state.coords.tw + size+1, size do
+		for x = shift_x, last_x, size do
 			local tile = grid:get_tile(x, y) --[[@as GridTile]]
 			---@type MinerPlacementInit
 			local miner = {
@@ -1058,7 +1060,11 @@ function layout:prepare_pole_layout(state)
 	--local y = attempt.sy + m.size + (m.size + pole_gap) * (i-1)
 
 	local iy = 1
-	for y = attempt.sy + coverage.lane_start - 1, C.th + M.size, coverage.lane_step do
+	local last_y = C.th + M.size
+	if state.coverage_choice and state.miner_lane_count > 0 then
+		last_y = max(last_y, attempt.lane_layout[state.miner_lane_count].y + M.size)
+	end
+	for y = attempt.sy + coverage.lane_start - 1, last_y, coverage.lane_step do
 		local ix, pole_lane = 1, {}
 		pole_lanes[#pole_lanes+1] = pole_lane
 		for x = attempt.sx + coverage.pole_start, attempt.sx + coverage.full_miner_width + 1, coverage.pole_step do

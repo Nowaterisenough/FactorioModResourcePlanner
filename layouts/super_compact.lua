@@ -75,6 +75,7 @@ function layout:_placement_attempt(state, attempt)
 	--local function heuristic(tile) return tile.neighbor_count > 2 end
 
 	local heuristic = self:_get_miner_placement_heuristic(state)
+	local margin = common.drill_scan_margin(state, size-1)
 	
 	---@param start_x number
 	---@param start_y number
@@ -82,10 +83,10 @@ function layout:_placement_attempt(state, attempt)
 	---@param row_start number
 	local function miner_stagger(start_x, start_y, direction, row_start)
 		local row_index = row_start
-		for y = 1 + shift_y + start_y, state.coords.th + size-1, size * 3 + 1 do
+		for y = 1 + shift_y + start_y, state.coords.th + margin, size * 3 + 1 do
 			if not lane_layout[row_index] then lane_layout[row_index] = {y=y, row_index=row_index} end
 			local ix = 1
-			for x = 1 + shift_x + start_x, state.coords.tw + size-1, size * 2 do
+			for x = 1 + shift_x + start_x, state.coords.tw + margin, size * 2 do
 				local tile = grid:get_tile(x, y) --[[@as GridTile]]
 				local mirror = (direction == EAST) and (ix % 2 == 0)
 				---@type MinerPlacementInit

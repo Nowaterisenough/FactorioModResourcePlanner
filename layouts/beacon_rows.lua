@@ -40,10 +40,12 @@ function layout:_placement_attempt(state,attempt)
 	local bx,by,b2x,b2y = math.huge,math.huge,-math.huge,-math.huge
 	local heuristic = self:_get_miner_placement_heuristic(state)
 	local line,y = 1,sy
-	while y<C.th+M.size do
+	local last_y = C.th + common.drill_scan_margin(state, M.size-1)
+	local last_x = C.tw + common.drill_scan_margin(state, M.size)
+	while y<=last_y do
 		lanes[line] = {y=y,row_index=line}
 		local column = 1
-		for x=sx,C.tw+M.size,state.miner_stride do
+		for x=sx,last_x,state.miner_stride do
 			local tile = state.grid:get_tile(x,y)
 			local miner = {x=x,y=y,origin_x=x+M.x,origin_y=y+M.y,tile=tile,line=line,column=column,
 				direction=line%2==1 and S or N}

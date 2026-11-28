@@ -34,7 +34,7 @@ end
 do
 	local common=require("layouts.common")
 	local candidate_state={coords={tw=24,th=22,w=24,h=22},miner_stride=5,_capacity_gap=1,
-		_capacity_row_gaps={2,1,1},miner={size=5,size_sq=25,area=9,area_sq=81,x=2,y=2},grid={}}
+		_capacity_row_gaps={2,1,1},miner={size=5,size_sq=25,area=9,area_sq=81,extent_negative=-2,x=2,y=2},grid={}}
 	for y=-5,30 do
 		local row={};candidate_state.grid[y]=row
 		for x=-5,30 do
@@ -67,12 +67,15 @@ do
 	check(layout:layout_attempts_fallback(candidate_state)=="prepare_miner_layout","fallback did not select second candidate")
 	common.process_postponed=before
 	check(candidate_state.best_attempt.index==2 and candidate_state.best_attempt.heuristic_score==ranked.heuristic_score,"expanded candidate lost rank")
-	for _,option in ipairs{"debug_dump","coverage_choice"} do
-		candidate_state[option]=true
-		local full=layout:_placement_attempt(candidate_state,offset,true)
-		check(full.miners and full.heuristics.resource_sum_deviation,"detailed scoring lost full placement")
-		candidate_state[option]=nil
-	end
+	candidate_state.coverage_choice=true
+	score=layout:_get_layout_heuristic(candidate_state)
+	local overfill=layout:_placement_attempt(candidate_state,offset,true)
+	local placed=layout:_placement_attempt(candidate_state,offset)
+	check(not overfill.miners and score(overfill.heuristics,candidate_state.miner)==score(placed.heuristics,candidate_state.miner),
+		"ranked overfill score differs from full placement")
+	candidate_state.debug_dump=true
+	local full=layout:_placement_attempt(candidate_state,offset,true)
+	check(full.miners and full.heuristics.resource_sum_deviation,"debug export lost full placement")
 end
 local old={belt_merge_choice=false,belt_capacity_choice=true,belt_overflow_percent_choice=10}
 capacity.migrate_choices(old)
