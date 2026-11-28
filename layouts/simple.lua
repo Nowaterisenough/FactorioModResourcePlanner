@@ -1758,7 +1758,7 @@ function layout:check_belt_capacity(state)
 	if belt_capacity.enabled(state) then
 		if not belt_capacity.valid_range(belt_capacity.ratios(state)) then
 			state.preview_error={"mpp.belt_load_invalid"}
-		elseif state.layout_choice~="capacity_rows" and belt_capacity.overloaded(state) and belt_capacity.can_split(state) then
+		elseif not state._staggered_big_drills and state.layout_choice~="capacity_rows" and belt_capacity.overloaded(state) and belt_capacity.can_split(state) then
 			local single_error=belt_capacity.single_error(state)
 			if single_error and not belt_capacity.output_budget(state) then state.preview_error=single_error
 			else

@@ -545,6 +545,23 @@ local function large_step()
   large_mine_state=large_state
   assert(large_state,"preview validation failed: "..helpers.table_to_json(large_data.preview.error or {}))
   helpers.write_file("large-mine-plan-"..large_index..".json",helpers.table_to_json{belts=large_state.belts,coords=large_state.coords},false)
+  if large_cases[large_index].dense and large_data.choices.belt_choice=="turbo-transport-belt" then
+   local a=large_state.best_attempt
+   local phases,triples,columns={},0,{}
+   for _,m in ipairs(a.miners) do
+    local col=(m.x-a.sx)/5;local phase=col%3
+    assert(col==math.floor(col) and (m.y-a.sy-phase)%6==0,"big drills lost the three-column offset")
+    assert(m.direction==defines.direction.north or m.direction==defines.direction.south,"drill faces across the collectors")
+    phases[phase]=true
+    local row=m.y-phase
+    columns[row]=columns[row] or {};columns[row][col]=true
+   end
+   for _,row in pairs(columns) do for col in pairs(row) do
+    if col%3==0 and row[col+1] and row[col+2] then triples=triples+1 end
+   end end
+   assert(table_size(phases)==3 and triples>0,"no complete three-column drill group")
+   large_report.staggered_triples=triples
+  end
   large_report.capacity={gap=large_state._capacity_gap,row_gaps=large_state._capacity_row_gaps,
   separate_power=large_state._capacity_separate_power,passes=large_state._capacity_pass,
   fallback=large_state._capacity_route_failure,beacons=large_state.beacon_summary}

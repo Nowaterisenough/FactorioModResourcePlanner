@@ -4,6 +4,8 @@
 
 Plan mining patches and oil outposts in Factorio. Select resources, inspect a robot-safe ground preview, adjust the configuration, then apply the construction plan.
 
+With big mining drills, **Super-compact** repeats three touching columns offset by zero, one and two tiles. Turbo underground belts span the two intervening drills. Each six-tile row feeds up to three parallel outlets.
+
 ## Features
 
 - Select a mining drill or pumpjack directly from the equipment row at the top.

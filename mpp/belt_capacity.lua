@@ -62,6 +62,7 @@ function capacity.output_warning(state,choices)
 	local required=load.required_outputs(state.belts,capacity.limit(state)/state.belt.speed)
 	local loss=load.loss_percent(state.belts,common.get_belt_capacity_multiplier(state),count)
 	return load.output_warning(required,count,loss)
+		or state._staggered_big_drills and loss>1e-8 and {"mpp.belt_capacity_staggered",string.format("%.1f",loss)}
 		or state._capacity_tight_big and loss>1e-8 and {"mpp.belt_capacity_dense",string.format("%.1f",loss)} or nil
 end
 

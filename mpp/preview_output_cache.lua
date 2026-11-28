@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 20 -- Station poles inherit the mining equipment choices.
+local geometry_revision = 21 -- Three-column big-drill collectors.
 
 local hazard_names
 

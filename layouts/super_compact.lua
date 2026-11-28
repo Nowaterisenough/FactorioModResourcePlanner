@@ -1,5 +1,6 @@
 local belt_capacity = require("mpp.belt_capacity")
 
+local staggered = require("mpp.staggered_big_drills")
 local common = require("layouts.common")
 local simple = require("layouts.simple")
 local mpp_util = require("mpp.mpp_util")
@@ -41,14 +42,23 @@ layout.throughput_direction = EAST
 function layout:validate(state)
 	local miner=mpp_util.miner_struct(state.miner_choice)
 	local belt=mpp_util.belt_struct(state.belt_choice)
-	if miner.size==5 and (belt.underground_reach or 0)<miner.size+3 then
-		return nil,{"mpp.super_compact_underground",miner.size+3}
+	local reach=miner.size+3
+	if miner.size==5 and (belt.underground_reach or 0)<reach then
+		return nil,{"mpp.super_compact_underground",reach}
 	end
 	if miner.size==5 and state.pole_choice~="none" then
 		local pole=mpp_util.pole_struct(state.pole_choice,state.pole_quality_choice)
 		if pole.wire<9 then return nil,{"mpp.super_compact_wire",9} end
 	end
 	return true
+end
+
+function layout:initialize(state)
+	simple.initialize(self,state)
+	local drops=state.miner.output_rotated
+	state._staggered_big_drills=self.name=="super_compact" and state.miner.size==5
+		and (state.belt.underground_reach or 0)>=11 and drops and drops[SOUTH].x==2 and drops[SOUTH].y==5
+		and drops[NORTH].x==2 and drops[NORTH].y==-1
 end
 
 ---@param self SuperCompactLayout
@@ -61,6 +71,7 @@ end
 ---@param state SuperCompactState
 ---@return PlacementAttempt
 function layout:_placement_attempt(state, attempt)
+	if state._staggered_big_drills then return staggered.attempt(self,state,attempt) end
 	local grid = state.grid
 	local M = state.miner
 	local size, area = M.size, M.area
@@ -392,7 +403,7 @@ function layout:prepare_miner_layout(state)
 		--]]
 	end
 
-	local belts = self:_process_mining_drill_lanes(state)
+	local belts = state._staggered_big_drills and staggered.collectors(state) or self:_process_mining_drill_lanes(state)
 	state.belts = belts
 	state.belt_count = #belts
 
@@ -403,6 +414,7 @@ end
 ---@param state SuperCompactState
 ---@return CallbackState
 function layout:prepare_pole_layout(state)
+	if state._staggered_big_drills then staggered.power(state);return "prepare_belt_layout" end
 	local next_step ="prepare_belt_layout"
 	local G = state.grid
 	local size = state.miner.size
@@ -521,6 +533,7 @@ end
 ---@param self SuperCompactLayout
 ---@param state SuperCompactState
 function layout:prepare_belt_layout(state)
+	if state._staggered_big_drills then staggered.belts(state);return "expensive_deconstruct" end
 	local belts = state.belts
 	local belt_count = #belts
 	for _, belt in pairs(belts) do
