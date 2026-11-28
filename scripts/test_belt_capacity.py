@@ -37,7 +37,7 @@ mod = next(p for p in (root / "mods").iterdir() if p.is_dir())
 control = mod / "control.lua"
 flags = f"\nlocal cap_case_limit={args.cases or 'nil'};local cap_fresh_grid={str(args.fresh_grid).lower()}\n"
 control.write_text(control.read_text() + flags + (repo / "tests/native/belt_capacity.lua").read_text())
-names = ["base", "elevated-rails", "quality", "recycler", "space-age", "resource-outpost-planner"]
+names = ["base", "elevated-rails", "quality", "recycler", "space-age", "resource-planner"]
 (root / "mods/mod-list.json").write_text(json.dumps({"mods": [{"name": n, "enabled": True} for n in names]}))
 (root / "config.ini").write_text(f"[path]\nread-data={args.data}\nwrite-data={root / 'data'}\n[other]\ncheck-updates=false\n")
 print(root, flush=True)

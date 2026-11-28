@@ -83,6 +83,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
           FACTORIO_API_KEY: ${{ secrets.FACTORIO_API_KEY }}
+          FACTORIO_PUBLISH_API_KEY: ${{ secrets.FACTORIO_PUBLISH_API_KEY }}
           FACTORIO_EDIT_API_KEY: ${{ secrets.FACTORIO_EDIT_API_KEY }}
         run: python scripts/release.py publish --output dist/release
       - name: Write publication receipt

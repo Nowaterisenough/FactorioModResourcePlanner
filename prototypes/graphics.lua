@@ -1,4 +1,4 @@
-local graphics = "__resource-outpost-planner__/graphics/"
+local graphics = "__resource-planner__/graphics/"
 
 data:extend{
 	{

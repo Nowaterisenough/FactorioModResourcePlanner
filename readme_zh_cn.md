@@ -23,9 +23,9 @@
 
 需要 **Factorio 2.1**。《太空时代》为可选内容；大矿机、额外资源和寒冷星球功能需要对应的游戏内容。
 
-将发行包 `resource-outpost-planner_<版本号>.zip` 放入 Factorio 的 mods 目录。从源码安装时，将项目复制到该目录，文件夹命名为 `resource-outpost-planner`。启用模组并重启游戏。
+将发行包 `resource-planner_<版本号>.zip` 放入 Factorio 的 mods 目录。从源码安装时，将项目复制到该目录，文件夹命名为 `resource-planner`。启用模组并重启游戏。
 
-本独立发行版使用内部标识 `resource-outpost-planner`。启用前请停用原版 Mining Patch Planner，或此前沿用其内部标识的安装包。存档中已有建筑会保留；原规划器的数据和未应用预览不会自动导入，切换后请重新配置规划器。
+本独立发行版使用内部标识 `resource-planner`。启用前请停用原版 Mining Patch Planner，或此前沿用其内部标识的安装包。存档中已有建筑会保留；原规划器的数据和未应用预览不会自动导入，切换后请重新配置规划器。
 
 ## 操作流程
 

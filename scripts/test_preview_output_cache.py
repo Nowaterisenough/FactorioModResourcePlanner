@@ -41,7 +41,7 @@ for phase in ("save", "reload-render", "reload-output"):
     mod = next(p for p in (root / "mods").iterdir() if p.is_dir())
     control = mod / "control.lua"
     control.write_text(control.read_text() + "\n" + (repo / "tests/native/preview_output_cache.lua").read_text())
-    names = ["base", "quality", "elevated-rails", "recycler", "space-age", "resource-outpost-planner"]
+    names = ["base", "quality", "elevated-rails", "recycler", "space-age", "resource-planner"]
     (root / "mods/mod-list.json").write_text(json.dumps({"mods": [{"name": name, "enabled": True} for name in names]}))
     (root / "config.ini").write_text(f"[path]\nread-data={args.data.resolve()}\nwrite-data={root / 'data'}\n[other]\ncheck-updates=false\n")
     settings = json.loads((args.data / "server-settings.example.json").read_text())

@@ -326,6 +326,26 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(release.parse.parse_qs(url.query).get("release_check"))
             self.assertEqual(call.kwargs["headers"]["Cache-Control"], "no-cache")
 
+    def test_new_mod_uses_publish_endpoint_only_for_a_missing_listing(self):
+        client = release.Factorio("upload-key", publish_key="publish-key")
+        manifest = self.prepare()
+        missing = release.error.HTTPError("https://mods.factorio.com", 404, "Not Found", {}, io.BytesIO(b"{}"))
+        with patch.object(client.opener, "open", side_effect=missing):
+            self.assertFalse(client.exists(manifest))
+        signed = {"upload_url": "https://uploads.factorio.com/signed"}
+        with patch.object(client, "json", side_effect=[signed, {"success": True}]) as api, patch.object(client, "exists", return_value=True):
+            client.upload(manifest, self.out / manifest["archive"])
+        init, upload = api.call_args_list
+        self.assertEqual(init.args[0], "https://mods.factorio.com/api/v2/mods/init_publish")
+        self.assertEqual(init.args[2]["Authorization"], "Bearer publish-key")
+        self.assertIn(b'name="license"\r\n\r\ndefault_mit', upload.args[1])
+        self.assertNotIn("Authorization", upload.args[2])
+        with patch.object(client, "json", side_effect=[{"releases": []}, signed]) as api:
+            self.assertFalse(client.exists(manifest))
+            client.authorize_upload(manifest)
+        self.assertTrue(api.call_args.args[0].endswith("/releases/init_upload"))
+        self.assertEqual(api.call_args.args[2]["Authorization"], "Bearer upload-key")
+
     def test_listing_update_preserves_unrelated_fields_and_rechecks_public_copy(self):
         client = release.Factorio("upload-key", "edit-key")
         info = {"name": "test-mod", "title": "New title", "homepage": "https://example.com/"}

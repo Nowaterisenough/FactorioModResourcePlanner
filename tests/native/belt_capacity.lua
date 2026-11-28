@@ -375,7 +375,7 @@ local function cap_regressions()
 	d.gui.workflow_version=15;gui.show_interface(cap_player)
 	assert(d.gui.workflow_version>=20 and d.gui.belt_load_toggle.state and d.gui.belt_load_fields.max.text=="1.1","GUI migration lost choices")
 	log("CAPACITY REGRESSIONS PASS: six disabled/in-range layouts, lower-bound merging, upper-bound splitting, single-drill limit, ore coverage, fixed outputs, station, GUI migration")
-	script.get_event_handler(defines.events.on_player_selected_area){player_index=cap_player.index,item="resource-outpost-planner",surface=cap_surface,entities=cap_resources}
+	script.get_event_handler(defines.events.on_player_selected_area){player_index=cap_player.index,item="resource-planner",surface=cap_surface,entities=cap_resources}
 end
 local cap_phase,cap_expected,cap_count=0,{},0
 local function cap_key(name,p,d,q,kind) return table.concat({name,p.x,p.y,d or 0,q or "normal",kind or ""},":") end

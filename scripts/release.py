@@ -173,17 +173,22 @@ class NoRedirect(request.HTTPRedirectHandler):
 
 
 class Factorio:
-    def __init__(self, key, edit_key=None):
+    def __init__(self, key, edit_key=None, publish_key=None):
         self.key = key
         self.edit_key = edit_key or key
+        self.publish_key = publish_key or key
+        self.new_listing = False
         self.opener = request.build_opener(NoRedirect())
         self.upload_url = None
 
-    def json(self, url, data=None, headers=None, operation="request"):
+    def json(self, url, data=None, headers=None, operation="request", missing_ok=False):
         try:
             with self.opener.open(request.Request(url, data=data, headers=headers or {}), timeout=60) as response:
                 result = json.load(response)
         except error.HTTPError as exc:
+            if missing_ok and exc.code == 404:
+                exc.close()
+                return None
             try:
                 code = json.load(exc).get("error", "")
             except (ValueError, AttributeError):
@@ -193,6 +198,8 @@ class Factorio:
             # Only expose a structured error code, never response messages or signed URLs.
             detail = f" ({code})" if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", code) else ""
             hint = "; FACTORIO_API_KEY needs a valid key with ModPortal: Upload Mods permission" if code == "InvalidApiKey" else ""
+            if operation == "first publication" and (code == "InvalidApiKey" or exc.code in (401, 403)):
+                hint = "; FACTORIO_PUBLISH_API_KEY or FACTORIO_API_KEY needs ModPortal: Publish Mods permission"
             if operation == "listing update" and exc.code in (401, 403):
                 hint = "; FACTORIO_EDIT_API_KEY or FACTORIO_API_KEY needs ModPortal: Edit Mods permission"
             raise ReleaseError(f"Factorio {operation} returned HTTP {exc.code}{detail}{hint}") from None
@@ -202,17 +209,20 @@ class Factorio:
             raise ReleaseError("Factorio API rejected the request")
         return result
 
-    def details(self, name):
+    def details(self, name, missing_ok=False):
         # This endpoint is publicly cached for up to 15 minutes. Each verification
         # must bypass that snapshot, including the check before a retried upload.
         url = f"https://mods.factorio.com/api/mods/{name}/full?release_check={uuid.uuid4().hex}"
-        result = self.json(url, headers={"Cache-Control": "no-cache"})
-        if result.get("description"):
+        result = self.json(url, headers={"Cache-Control": "no-cache"}, missing_ok=missing_ok)
+        if result and result.get("description"):
             result["description"] = result["description"].replace("\r\n", "\n").rstrip("\n")
         return result
 
     def exists(self, m):
-        result = self.details(m["name"])
+        result = self.details(m["name"], missing_ok=True)
+        self.new_listing = result is None
+        if self.new_listing:
+            return False
         release = next((r for r in result.get("releases", []) if r["version"] == m["version"]), None)
         if release and (release.get("sha1") != m["sha1"] or release.get("file_name") != m["archive"]):
             raise ReleaseError("Factorio version already exists with different contents; refusing to overwrite")
@@ -245,10 +255,12 @@ class Factorio:
 
     def authorize_upload(self, m):
         """Validate the key before creating any release commits, tags or drafts."""
-        init = self.json("https://mods.factorio.com/api/v2/mods/releases/init_upload",
+        endpoint = "init_publish" if self.new_listing else "releases/init_upload"
+        key = self.publish_key if self.new_listing else self.key
+        init = self.json("https://mods.factorio.com/api/v2/mods/" + endpoint,
                          parse.urlencode({"mod": m["name"]}).encode(),
-                         {"Authorization": "Bearer " + self.key, "Content-Type": "application/x-www-form-urlencoded"},
-                         operation="upload initialization")
+                         {"Authorization": "Bearer " + key, "Content-Type": "application/x-www-form-urlencoded"},
+                         operation="first publication" if self.new_listing else "upload initialization")
         url = init.get("upload_url", "")
         destination = parse.urlsplit(url)
         if (destination.scheme != "https" or not destination.hostname
@@ -261,7 +273,11 @@ class Factorio:
         if self.upload_url is None:
             self.authorize_upload(m)
         boundary = uuid.uuid4().hex
-        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{archive.name}"\r\n'
+        metadata = ""
+        if self.new_listing:
+            metadata = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n{value}\r\n'
+                               for field, value in (("category", "utilities"), ("license", "default_mit")))
+        body = (metadata + f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{archive.name}"\r\n'
                 'Content-Type: application/zip\r\n\r\n').encode() + archive.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
         # The signed upload URL does not need the account API key.
         result = self.json(self.upload_url, body, {"Content-Type": f"multipart/form-data; boundary={boundary}"},
@@ -453,7 +469,8 @@ def main():
                 raise ReleaseError("Publishing is only permitted from main")
             if not os.environ.get("FACTORIO_API_KEY") or not os.environ.get("GH_TOKEN"):
                 raise ReleaseError("FACTORIO_API_KEY and GH_TOKEN are required")
-            publish(ROOT, args.output.resolve(), Factorio(os.environ["FACTORIO_API_KEY"], os.environ.get("FACTORIO_EDIT_API_KEY")),
+            publish(ROOT, args.output.resolve(), Factorio(os.environ["FACTORIO_API_KEY"], os.environ.get("FACTORIO_EDIT_API_KEY"),
+                                                         os.environ.get("FACTORIO_PUBLISH_API_KEY")),
                     GitHub(os.environ.get("GITHUB_REPOSITORY", "")))
     except (ReleaseError, OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         message = str(exc) if isinstance(exc, ReleaseError) else type(exc).__name__

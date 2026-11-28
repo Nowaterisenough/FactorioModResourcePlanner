@@ -1,4 +1,4 @@
-local graphics = "__resource-outpost-planner__/graphics/"
+local graphics = "__resource-planner__/graphics/"
 
 -- Columns follow render_settings_icons.py. Native backgrounds indicate selection.
 local names = {
