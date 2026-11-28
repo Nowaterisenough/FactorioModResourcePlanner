@@ -1703,6 +1703,14 @@ function gui.hide_interface(player)
 	end
 end
 
+local function update_output_cursor(player,data)
+	preview.update_gui(data)
+	if data.input_mode=="output" then
+		local spec=input_mode.output_specification(data,player)
+		if spec then belt_planner.update_blueprint(player,spec) end
+	end
+end
+
 -- TODO: refactor this into handlers
 
 ---@param event EventDataGuiClick
@@ -1753,6 +1761,7 @@ local function on_gui_click(event)
 		if evt_ele_tags.mpp_oil_quality then data.qualities[action:sub(1,-9)] = value end
 		update_selections(player)
 		preview.request(player_data)
+		if action == "pole_quality" and player_data.choices.output_station_choice then update_output_cursor(player,player_data) end
 		return
 	end
 	if evt_ele_tags.mpp_oil_extractor then
@@ -1804,7 +1813,9 @@ local function on_gui_click(event)
 		if action=="miner" then algorithm.select_miner(player_data,value) end
 		if action=="direction" then update_direction_section(player_data)
 		elseif action=="pipe" then update_pipe_selection(player_data)
-		elseif action=="pole" then update_pole_selection(player_data)
+		elseif action=="pole" then
+			update_pole_selection(player_data)
+			if player_data.choices.output_station_choice then update_output_cursor(player,player_data) end
 		elseif action=="logistics" then update_logistics_selection(player_data)
 		elseif action=="belt" then update_belt_selection(player)
 		elseif action=="space_belt" then update_space_belt_selection(player)
@@ -1960,14 +1971,6 @@ local function on_gui_selection_state_changed(event)
 	preview.request(player_data)
 end
 script.on_event(defines.events.on_gui_selection_state_changed, on_gui_selection_state_changed)
-
-local function update_output_cursor(player,data)
-	preview.update_gui(data)
-	if data.input_mode=="output" then
-		local spec=input_mode.output_specification(data,player)
-		if spec then belt_planner.update_blueprint(player,spec) end
-	end
-end
 
 ---@param event EventData.on_gui_elem_changed
 local function on_gui_elem_changed(event)

@@ -211,10 +211,31 @@ obstacle_module.can_place=function() return true end
 local spec={count=7}
 local state={belt_specification=spec,belt_choice="express-transport-belt",direction_choice="west",
  coords={gx=0,gy=0,tw=100,th=100},belt_target={position={x=201,y=201},direction=8},belt_direction=8}
-assert(station.plan(state,function(connection)
+prototype("small-electric-pole","electric-pole",1,1)
+prototypes.quality.rare = {name="rare"}
+script.feature_flags.quality = true
+station.copy_choices({pole_choice="small-electric-pole",pole_quality_choice="rare"}, state)
+local ok, routes = station.plan(state,function(connection)
  assert(connection.interchangeable_belt_inputs,"global balancing should allow compact input routing")
  assert(#connection.belt_input_targets==7)
  return true,{}
-end))
+end)
+assert(ok)
+local function check_poles(entities, name, quality, expected)
+	local count = 0
+	for _, entity in ipairs(entities) do
+		if prototypes.entity[entity.name].type == "electric-pole" then
+			assert(entity.name == name and entity.quality == quality, "wrong station pole or quality")
+			count = count + 1
+		end
+	end
+	assert(count == expected, "unexpected station pole count")
+end
+check_poles(routes, "small-electric-pole", "rare", 10)
+for _, choice in ipairs{"small-electric-pole", "none", "zero_gap"} do
+	state.pole_choice = choice
+	local layout = assert(station.geometry(4, state, state.belt_choice))
+	check_poles(station.cursor_entities(layout, defines.direction.east, true), choice, "rare", choice=="small-electric-pole" and 10 or 0)
+end
 obstacle_module.can_place=can_place
 print("Train station OK: "..cases.." train/side layouts, "..arms.." loading arms, pole coverage, underground pairs and transforms")

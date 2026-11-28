@@ -125,6 +125,7 @@ function belt_planner.update_blueprint(player, spec)
 		local direction=data.belt_cursor_direction or NORTH
 		local choices = spec.station_choices
 		local signature=table.concat({station_cursor_version,spec.count,layout.locomotives,layout.wagons,layout.outputs,spec.belt_choice,
+			choices.pole_choice or "medium-electric-pole",choices.pole_quality_choice or "normal",
 			choices.station_chest_choice or "",choices.station_chest_quality_choice or "normal",
 			choices.station_inserter_choice or "",choices.station_inserter_quality_choice or "normal",
 			direction,tostring(data.belt_cursor_mirror)},":")

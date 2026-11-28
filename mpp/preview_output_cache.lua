@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 19 -- Overfill keeps every productive drill in the chosen pattern.
+local geometry_revision = 20 -- Station poles inherit the mining equipment choices.
 
 local hazard_names
 
@@ -26,7 +26,7 @@ local function options(choices)
 end
 
 local output_options={belt_planner_choice=true,output_balance_choice=true,output_belt_count_choice=true}
-for _, field in ipairs(train_station.choice_fields) do output_options[field] = true end
+for _, field in ipairs(train_station.output_choice_fields) do output_options[field] = true end
 local function mining_output_budget(choices)
 	if not choices.belt_merge_choice then return nil end
 	return choices.output_station_choice and train_station.output_count(choices)

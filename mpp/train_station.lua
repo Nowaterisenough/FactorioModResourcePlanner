@@ -30,13 +30,15 @@ function station.output_count(choices,belt_name)
 		or choices.output_loading_side_choice=="single" and 1 or 2)
 end
 
-station.choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice",
+station.output_choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice",
 	"output_loading_side_choice", "station_chest_choice", "station_chest_quality_choice",
 	"station_inserter_choice", "station_inserter_quality_choice"}
 
 function station.copy_choices(choices, target)
 	target = target or {}
-	for _, field in ipairs(station.choice_fields) do target[field] = choices[field] end
+	for _, field in ipairs(station.output_choice_fields) do target[field] = choices[field] end
+	target.pole_choice = choices.pole_choice
+	target.pole_quality_choice = choices.pole_quality_choice
 	return target
 end
 
@@ -92,7 +94,11 @@ function station.geometry(inputs,choices,belt_name,weights)
 	local inserter, inserter_quality = station.equipment_choice(choices, "inserter")
 	if not chest then return nil,{"mpp.output_station_equipment", {"mpp.output_station_chest"}} end
 	if not inserter then return nil,{"mpp.output_station_equipment", {"mpp.output_station_inserter"}} end
-	for _,name in ipairs{"straight-rail","train-stop","medium-electric-pole"} do
+	local pole = choices.pole_choice or "medium-electric-pole"
+	if pole == "none" or pole == "zero_gap" then pole = nil end
+	local pole_quality = choices.pole_quality_choice or "normal"
+	if not script.feature_flags.quality or not prototypes.quality[pole_quality] then pole_quality = "normal" end
+	for _,name in ipairs{"straight-rail","train-stop",pole} do
 		if not prototypes.entity[name] then return nil,{"mpp.output_station_equipment",name} end
 	end
 	local specs,keepout={},{}
@@ -202,7 +208,9 @@ function station.geometry(inputs,choices,belt_name,weights)
 				add(inserter,x,side*3.5,direction).quality = inserter_quality
 			end
 		end
-		for i=0,wagons do add("medium-electric-pole",cargo_x(1)-3.5+7*i,side*2.5,N) end
+		if pole then
+			for i=0,wagons do add(pole,cargo_x(1)-3.5+7*i,side*2.5,N).quality = pole_quality end
+		end
 	end
 	local extent=0
 	for _,p in ipairs(specs) do extent=math.max(extent,math.abs(p.x),math.abs(p.y)) end
