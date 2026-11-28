@@ -1,8 +1,8 @@
-# Resource Planner
+# 矿区规划器
 
 [English](readme.md) | [简体中文](readme_zh_cn.md)
 
-**Resource Planner** 是 Factorio 的矿区与油田规划工具：先框选资源，查看机器人不会施工的地面预览，调整配置，确认后再应用建设蓝图。
+**矿区规划器**是 Factorio 的矿区与油田规划工具：先框选资源，查看机器人不会施工的地面预览，调整配置，确认后再应用建设蓝图。
 
 ## 主要功能
 

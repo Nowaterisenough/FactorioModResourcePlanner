@@ -51,7 +51,7 @@ Belt balancer layouts use **Raynquist's** designs from [Dogmai's balancer collec
 
 ---
 
-# Resource Planner
+# 矿区规划器
 
 在同一个界面中规划矿区与油田：先框选资源，查看地面预览，修改配置，满意后点击 **应用**。
 
