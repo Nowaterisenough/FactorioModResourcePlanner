@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.10.30
+Date: 2026-11-30
+  Features:
+    - Group the planner into layout, output and other options, with a single equipment row and independent terrain icons.
+    - Configure equipment quality and individual module slots for mining drills, pumpjacks and beacons, including mixed qualities and empty slots.
+    - Configure rear locomotives in the loading station and select ore filters by icon.
+    - Selecting an oil-field beacon automatically fills the available space around each pumpjack.
+    - Oil fields can route to a pipe outlet or a fluid loading station with three pumps per wagon and a single tank row between the end poles. The native blueprint cursor previews the station before placement.
+    - Terrain buttons show fill materials or deconstruction equipment. Aquilo's ammoniacal oceans and brash ice have their own fill control.
+---------------------------------------------------------------------------------------------------
 Version: 1.10.29
 Date: 2026-11-28
   Features:
