@@ -24,7 +24,6 @@ function gui.update(player, player_data, root, helpers)
 		helpers.entities(data, row, "mpp_oil_choice", section.name, values, {optional=section.allow_none})
 		::continue::
 	end
-	player_data.gui.beacon_utility_field.text = tostring(data.min_beacon_utility)
 end
 
 function gui.on_click(event, player_data)
@@ -39,14 +38,6 @@ function gui.on_click(event, player_data)
 		if action:sub(-8) == "_quality" then data.qualities[action:sub(1, -9)] = value end
 	end
 	return true
-end
-
-function gui.on_text_changed(event, player_data)
-	if event.element.tags.mpp_oil_utility then
-		local value = tonumber(event.element.text)
-		if value and value >= 0 then config.get(player_data).min_beacon_utility = value; return true end
-		return false
-	end
 end
 
 return gui

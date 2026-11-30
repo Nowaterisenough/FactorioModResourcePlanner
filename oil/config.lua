@@ -140,7 +140,7 @@ function config.get(player_data)
 		data = {
 			choices = {}, qualities = {}, filtered_entities = {},
 			gui = {selections = {}},
-			min_beacon_utility = 2, add_landfill = true, remove_existing = false,
+			add_landfill = true, remove_existing = false,
 		}
 		player_data.oil_settings = data
 	end

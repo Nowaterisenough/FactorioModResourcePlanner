@@ -49,7 +49,6 @@ function layout:initialize(state)
 	state.oil_settings = {
 		choices = table.deepcopy(data.choices),
 		qualities = table.deepcopy(data.qualities),
-		min_beacon_utility = data.min_beacon_utility,
 		add_landfill = data.add_landfill,
 		remove_existing = data.remove_existing,
 		retain_entities = data.retain_entities,

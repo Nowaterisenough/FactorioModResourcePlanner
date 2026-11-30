@@ -76,7 +76,7 @@ Previews use the blueprint's original artwork, dimensions, offsets and placement
 
 ## Oil Planning
 
-Select one fluid-resource type per plan to avoid joining incompatible fluids. Extractors must have one output fluid box with one output connection. Oil settings include minimum beacon coverage, cold-surface heating and entity qualities. Optional **Module Inserter Extended** integration applies its module configuration to oil entities after Apply.
+Select one fluid-resource type per plan to avoid joining incompatible fluids. Extractors must have one output fluid box with one output connection. Selecting a beacon packs towers around each pumpjack. The planner starts with the most constrained wells, compares aligned rows and fills the remaining gaps around pipes and power poles. The preview shows the number of towers and wells covered. Oil settings also include cold-surface heating and entity qualities. Optional **Module Inserter Extended** integration applies its module configuration to oil entities after Apply.
 
 ## Development And Validation
 

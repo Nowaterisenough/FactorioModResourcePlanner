@@ -4,7 +4,6 @@ local mpp_util = require("mpp.mpp_util")
 local blueprint_meta = require("mpp.blueprintmeta")
 local compatibility = require("mpp.compatibility")
 local input_mode = require("mpp.input_mode")
-local oil_gui = require("oil.gui")
 local oil_config = require("oil.config")
 local preview = require("mpp.preview")
 local beacons = require("mpp.beacons")
@@ -18,7 +17,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 31
+local workflow_version = 33
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -525,12 +524,9 @@ function gui.create_interface(player)
 		})
 	end
 
-	player_gui.beacon_utility = player_gui.beacon_group.add{type="flow", direction="horizontal"}
-	player_gui.beacon_utility.add{type="label", caption={"mpp-oil.settings_beacon_utility"},
-		tooltip={"mpp-oil.settings_beacon_utility_tooltip"}}
-	player_gui.beacon_utility_field = player_gui.beacon_utility.add{type="textfield", text="2", numeric=true,
-		allow_decimal=true, allow_negative=false, lose_focus_on_confirm=true, tags={mpp_oil_utility=true}}
-	player_gui.beacon_utility_field.style.width = 48
+	player_gui.oil_beacon_result=player_gui.beacon_group.add{type="label",visible=false}
+	player_gui.oil_beacon_result.style.single_line=false
+	player_gui.oil_beacon_result.style.horizontally_squashable=true
 
 	do -- Blueprint settings
 		---@type LuaGuiElement, LuaGuiElement
@@ -1010,7 +1006,6 @@ local function update_selections(player)
 	local layout=algorithm.get_mining_layout(player_data)
 	player_data.gui.beacon_group.visible=is_oil or (layout.restrictions.beacon_available and drill and (not drill.effect_receiver or drill.effect_receiver.uses_beacon_effects)) or false
 	equipment.refresh(player_data,"beacon")
-	player_data.gui.beacon_utility.visible=is_oil and oil_config.get(player_data).choices.beacon_choice~="none"
 	update_blueprint_selection(player_data)
 	update_misc_selection(player)
 	local can_output=not is_oil and algorithm.get_mining_layout(player_data).restrictions.belt_available
@@ -1520,10 +1515,7 @@ script.on_event(defines.events.on_gui_text_changed, function(event)
 		end
 		return
 	end
-	if data and event.element.tags.mpp_oil_utility and not (data.preview and data.preview.applying) then
-		if oil_gui.on_text_changed(event, data) then preview.request(data)
-		else preview.invalidate(data,{"mpp.preview_invalid_utility"}) end
-	end
+
 end)
 
 script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, function(event)

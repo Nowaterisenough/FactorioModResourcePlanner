@@ -18,7 +18,7 @@ package.loaded["mpp.builder"]={record_preview=function(state,spec) table.insert(
 local function box(r) return {left_top={x=-r,y=-r},right_bottom={x=r,y=r}} end
 local function proto(name,r)
   -- Factorio returns a fresh bounding box on access.
-  return setmetatable({name=name,selection_box=box(r),collision_mask={layers={object=true}}},
+  return setmetatable({name=name,tile_width=2*r,tile_height=2*r,selection_box=box(r),collision_mask={layers={object=true}}},
     {__index=function(_,k) if k=="collision_box" then return box(r-.1) end end})
 end
 prototypes={entity={},quality={normal={name="normal",level=0}}}
@@ -32,7 +32,10 @@ prototypes.entity.beacon.get_supply_area_distance=function() return 3 end
 prototypes.entity.pole.get_supply_area_distance=function() return 2.5 end
 prototypes.entity.pole.get_max_wire_distance=function() return 7.5 end
 package.loaded["mpp.obstacles"]={ignored_entities=function() return {} end,collect=function() return {} end,blocked_bounds=function() return false end,
-  blocked_box=function() return false end, entity_box=function() return box(.4) end}
+  blocked_box=function() return false end, entity_box=function(name,p)
+    local b=prototypes.entity[name].collision_box
+    return {left_top={x=p.x+b.left_top.x,y=p.y+b.left_top.y},right_bottom={x=p.x+b.right_bottom.x,y=p.y+b.right_bottom.y}}
+  end}
 
 local function plan(points,opts)
   local per_tick, total, peak=0,0,0
@@ -51,11 +54,11 @@ local function plan(points,opts)
     created[#created+1]=spec
     return spec
   end
-  local state={player={force={valid=true},mod_settings={},print=function() end},surface=surface,resources={},
+  local state={pipes_enabled_choice=not opts.no_pipes,player={force={valid=true},mod_settings={},print=function() end},surface=surface,resources={},
     preview_only=not opts.build,_preview_specs={},_collected_ghosts={},oil_settings={choices={
       oil_pumpjack_choice="pumpjack",pipe_choice="pipe",["pipe-to-ground_choice"]=opts.underground and "pipe-to-ground" or "none",
       ["heat-pipe_choice"]=opts.heat and "heat-pipe" or "none",beacon_choice=opts.beacons and "beacon" or "none",
-      pole_choice=opts.poles and "pole" or "none"},qualities={},min_beacon_utility=1}}
+      pole_choice=opts.poles and "pole" or "none"},qualities={},min_beacon_utility=opts.legacy_minimum}}
   for _,p in ipairs(points) do table.insert(state.resources,{valid=true,type="resource",name="crude-oil",
     position={x=p[1]+.5,y=p[2]+.5},prototype={resource_category="oil"}}) end
   local layout=require("layouts.oil")
@@ -76,13 +79,14 @@ local function plan(points,opts)
         return
       end
       assert(not state.preview_error, state.preview_error and state.preview_error[1])
-      return opts.build and state._collected_ghosts or state._preview_specs, total, peak, restored
+      return opts.build and state._collected_ghosts or state._preview_specs, total, peak, restored, state.oil_beacon_result
     end
     if result~=true then callback=result end
     local job=state.oil_job
     if opts.reload and job then
       local phase=job.phase
-      if job.tree and job.tree.search_target then phase=phase.."-merge"
+      if job.beacon_search then phase="beacons-"..job.beacon_search.stage
+      elseif job.tree and job.tree.search_target then phase=phase.."-merge"
       elseif job.tree and job.tree.head then phase=phase.."-flood"
       elseif job.scan_x and phase=="scan" then phase="mid-scan" end
       if not restored[phase] then
@@ -115,6 +119,26 @@ local preview=plan(points,{underground=true,beacons=true,poles=true})
 local build=plan(points,{underground=true,beacons=true,poles=true,reload=true,build=true})
 assert(signatures(preview)==signatures(build),"reload or Apply changed the plan")
 for _,name in ipairs{"pole","beacon","pipe-to-ground"} do assert(signatures(build):find(name..":",1,true),name) end
+do
+  local field={{-8,-6},{3,-9},{12,-4},{-13,3},{1,2},{11,8},{-6,12},{3,16}}
+  local specs,_,_,restored,result=plan(field,{beacons=true,underground=true,legacy_minimum=100,reload=true})
+  assert(restored["beacons-index"] and restored["beacons-pack"] and restored["beacons-fill"])
+  local jacks,towers={},{}
+  for _,spec in ipairs(specs) do
+    if spec.inner_name=="pumpjack" then jacks[#jacks+1]=spec.position end
+    if spec.inner_name=="beacon" then towers[#towers+1]=spec.position end
+  end
+  for _,p in ipairs(jacks) do
+    local count=0
+    for _,t in ipairs(towers) do
+      if math.abs(p.x-t.x)<=5 and math.abs(p.y-t.y)<=5 then count=count+1 end
+    end
+    assert(count>=8,"a well on the open field was left sparsely covered")
+  end
+  assert(result[1]=="mpp-oil.beacon_coverage" and result[2]==#towers and result[3]==#field and result[4]==#field)
+  local current=plan(field,{beacons=true,underground=true,build=true})
+  assert(signatures(current)==signatures(specs),"old threshold or save/load changes dense placement")
+end
 local large,total,peak,restored=plan({{0,0},{75,65}},{reload=true})
 assert(total>15000 and peak<=768 and restored["mid-scan"] and restored["pipes-flood"] and restored["pipes-merge"])
 assert(#large>100,"distant pumps lost their connecting pipeline")

@@ -1,3 +1,4 @@
+local beacon_packing = require("oil.beacons")
 local fluid_output = require("oil.output")
 local oil_config = require("oil.config")
 -- Adapted from Oil Outpost Planner 1.7.0 by Coppermine (MIT).
@@ -864,58 +865,12 @@ local function heat_targets(entities)
   return targets
 end
 
--- Build candidates and make one greedy choice in bounded passes. Candidate order
--- is also the tie breaker, so saving between passes cannot change the result.
-local function beacon_step(job, settings)
-  local b = job.beacon_search
-  local bounds = job.bounds
-  local proto = prototypes.entity[job.names.beacon]
-  local reach = proto.get_supply_area_distance(job.qualities.beacon)+job.beacon_radius+job.radius-1
-  local profile = proto.profile or {1}
-  if not b then
-    b={x=bounds.min_x,y=bounds.min_y,candidates={},counts={},index=1}
-    job.beacon_search=b
-  end
-  if b.x then
-    local budget=math.max(1,math.floor(1024/#job.positions))
-    for _=1,budget do
-      local x,y=b.x,b.y
-      local pos={x=x,y=y}
-      if not AnySpotForbidden{position=pos,collision_box=proto.collision_box,forbidden=job.forbidden} then
-        local matches={}
-        for i,target in ipairs(job.positions) do
-          if math.max(math.abs(x-target.x), math.abs(y-target.y)) <= reach then table.insert(matches,i) end
-        end
-        if #matches>0 then table.insert(b.candidates,{pos=pos,targets=matches}) end
-      end
-      b.y=y+1
-      if b.y>bounds.max_y then b.y=bounds.min_y; b.x=x+1 end
-      if b.x>bounds.max_x then b.x=nil; break end
-    end
-    return
-  end
-  local last=job.beacons[#job.beacons]
-  local function effect(n) return n*(profile[n] or profile[#profile]) end
-  for i=b.index,math.min(#b.candidates,b.index+255) do
-    local c=b.candidates[i]
-    if not c.discarded then
-      local score=0
-      for _,target in ipairs(c.targets) do
-        local count=b.counts[target] or 0
-        score=score+effect(count+1)-effect(count)
-      end
-      if score<(settings.min_beacon_utility or 2) or (last and math.max(
-        math.abs(last.x-c.pos.x),math.abs(last.y-c.pos.y))<2*job.beacon_radius) then c.discarded=true
-      elseif not b.best or score>b.score then b.best,b.score=i,score end
-    end
-    b.index=i+1
-  end
-  if b.index<=#b.candidates then return end
-  if not b.best then job.beacon_search=nil; return true end
-  local chosen=b.candidates[b.best]
-  table.insert(job.beacons,chosen.pos)
-  for _,target in ipairs(chosen.targets) do b.counts[target]=(b.counts[target] or 0)+1 end
-  b.best,b.score,b.index=nil,nil,1
+local function free_beacon(job,pos,box)
+  local bounds=job.bounds
+  if pos.x+box.left_top.x<bounds.min_x-.5 or pos.x+box.right_bottom.x>bounds.max_x+.5
+    or pos.y+box.left_top.y<bounds.min_y-.5 or pos.y+box.right_bottom.y>bounds.max_y+.5 then return false end
+  if job.powered_beacon_sites and not job.powered_beacon_sites[Pos2Str(pos)] then return false end
+  return not AnySpotForbidden{position=pos,collision_box=box,forbidden=job.forbidden}
 end
 
 local function pole_tree(args)
@@ -1157,6 +1112,10 @@ local function begin(state,debug)
   -- tiles for beacon and 2 tiles for a power pole, so 7 more than pumpjack
   -- radius
   local padding = pumpjack_radius_int + 4 + 2*beacon_radius
+  if beacon_type~="none" then
+    padding=math.max(padding,math.ceil(beacon_proto.get_supply_area_distance(beacon_quality)
+      +math.max(beacon_proto.tile_width,beacon_proto.tile_height)+pumpjack_radius))
+  end
 
   local output_fluidboxes = {}
   for _, fluidbox in pairs(pumpjack_proto.fluidbox_prototypes)
@@ -1395,35 +1354,68 @@ function layout.step(state,observers)
         begin_pipes(job)
       else message({"mpp-oil.msg_heat_pipe_layout_failed"}); return false end
     else finish_route(job,tree.paths) end
-  elseif job.phase=="beacons" then
+  elseif job.phase=="beacons" or job.phase=="powered_beacons" then
     if job.names.beacon~="none" then
-      if not beacon_step(job,state.oil_settings) then return end
-      local box=prototypes.entity[job.names.beacon].collision_box
-      for _,pos in ipairs(job.beacons) do
-        add_placement(job,"beacon",pos)
-        ForbidPointsInBox{pos=pos,collision_box=box,forbidden=job.forbidden}
-      end
+      local done,result=beacon_packing.step(job,free_beacon)
+      if not done then return end
+      state.oil_beacon_result=result
+      job.packed_beacons=true
     end
-    job.phase="poles"
+    job.phase=job.phase=="powered_beacons" and "finish" or "poles"
   elseif job.phase=="poles" then
     if job.names.pole~="none" then
       if not job.tree then
         local proto=prototypes.entity[job.names.pole]
         local q=job.qualities.pole
         local box=proto.collision_box
-        job.tree=pole_tree{bounds=job.bounds,forbidden=job.forbidden,
-          targets={{poss=job.positions,radius=job.radius},{poss=job.beacons,radius=job.beacon_radius}},
+        local forbidden=job.forbidden
+        if job.packed_beacons and #job.beacons>0 and not job.relax_beacons then
+          forbidden=CopyTable(job.forbidden)
+          local tower_box=prototypes.entity[job.names.beacon].collision_box
+          for _,pos in ipairs(job.beacons) do ForbidPointsInBox{pos=pos,collision_box=tower_box,forbidden=forbidden} end
+        end
+        job.tree=pole_tree{bounds=job.bounds,forbidden=forbidden,
+          targets={{poss=job.positions,radius=job.radius},{poss=job.relax_beacons=="wells" and {} or job.beacons,radius=job.beacon_radius}},
           station_feeds=job.station_feeds or (job.station_feed and {job.station_feed}),wire_reach=proto.get_max_wire_distance(q),supply_distance=proto.get_supply_area_distance(q),
           size=math.ceil(box.right_bottom.x-box.left_top.x)}
       end
       local tree=SolveSteinerTree(job.tree,message)
       if not tree then return end
       if tree.failed then
+        if job.packed_beacons and #job.beacons>0 and job.relax_beacons~="wells" then
+          job.relax_beacons=job.relax_beacons and "wells" or "sites"
+          job.tree=nil
+          return
+        end
         ReportSteinerTreeFailure(tree,message,job.names.pole)
         message({"mpp-oil.msg_pole_layout_failed"}); return false
       end
       for _,pos in pairs(tree.paths) do add_placement(job,"pole",pos) end
+      if job.relax_beacons then
+        -- The connected grid takes precedence. Repack only sites it actually powers.
+        local pole=prototypes.entity[job.names.pole]
+        local beacon=prototypes.entity[job.names.beacon]
+        local box=beacon.collision_box
+        local radius=pole.get_supply_area_distance(job.qualities.pole)
+        local px,py=beacon.tile_width%2/2,beacon.tile_height%2/2
+        job.powered_beacon_sites={}
+        for _,pos in pairs(tree.paths) do
+          ForbidPointsInBox{pos=pos,collision_box=pole.collision_box,forbidden=job.forbidden}
+          for x=math.floor(pos.x-radius-box.right_bottom.x-px)+1+px,math.ceil(pos.x+radius-box.left_top.x-px)-1+px do
+            for y=math.floor(pos.y-radius-box.right_bottom.y-py)+1+py,math.ceil(pos.y+radius-box.left_top.y-py)-1+py do
+              job.powered_beacon_sites[Pos2Str{x=x,y=y}]=true
+            end
+          end
+        end
+        job.phase="powered_beacons";job.tree=nil;return
+      end
     end
+    job.phase="finish"
+  elseif job.phase=="finish" then
+    if job.packed_beacons then
+      for _,pos in ipairs(job.beacons) do add_placement(job,"beacon",pos) end
+    end
+    job.powered_beacon_sites=nil
     local setting=state.player.mod_settings["mpp-oil-interface-with-module-inserter-ex"]
     if not state.preview_only and setting and setting.value and remote.interfaces.ModuleInserterEx then job.module_ghosts={} end
     job.tree,job.forbidden,job.filled,job.phase=nil,nil,{},"place"

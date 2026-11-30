@@ -70,6 +70,11 @@ function preview.update_gui(data)
 	input_mode.update_gui(data)
 	local ui,draft=data.gui,data.preview
 	if not ui.preview_apply or not ui.preview_apply.valid then return end
+	if ui.oil_beacon_result and ui.oil_beacon_result.valid then
+		local result=draft and draft.ready and draft.oil_beacon_result
+		ui.oil_beacon_result.visible=result~=nil and result~=false
+		ui.oil_beacon_result.caption=result or ""
+	end
 	if ui.preview_status and ui.preview_status.valid then
 		local status=draft and (draft.applying and {"mpp.preview_applying"}
 			or draft.error or not draft.ready and {"mpp.preview_updating"} or draft.warning)
@@ -349,6 +354,7 @@ function preview.complete(state)
 	draft.issues=state._preview_issues or {}
 	draft.resource_count=#state.resources
 	draft.beacon_summary=state.beacon_summary
+	draft.oil_beacon_result=state.oil_beacon_result
 	draft.entity_count,draft.tile_count=0,0
 	for _,spec in ipairs(draft.specs) do
 		if spec.name=="tile-ghost" then draft.tile_count=draft.tile_count+1
