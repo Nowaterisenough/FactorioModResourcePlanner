@@ -88,22 +88,20 @@ function preview.update_gui(data)
 		ui.belt_load_toggle.enabled=enabled
 		for _,field in pairs(ui.belt_load_fields) do field.enabled=enabled and data.choices.belt_merge_choice==true end
 	end
-	if ui.output_balance_toggle and ui.output_balance_toggle.valid then
+	if ui.output_modes and ui.output_modes.direct.valid then
 		local enabled=not (draft and draft.applying)
-		local train=data.choices.output_station_choice==true
-		ui.output_balance_toggle.enabled=enabled and not train
-		ui.output_count.enabled=enabled and not train and data.choices.output_balance_choice==true
-		if ui.output_station_toggle and ui.output_station_toggle.valid then
-			ui.output_station_toggle.enabled=enabled
-			for _,field in pairs(ui.output_train_fields) do field.enabled=enabled and train end
-			for kind,button in pairs(ui.station_equipment or {}) do
-				button.enabled=enabled and train and data.choices["station_"..kind.."_choice"]~=nil
-			end
-			for side,button in pairs(ui.output_loading_buttons) do
-				button.enabled=enabled and train
-				button.style=side==(data.choices.output_loading_side_choice or "double") and "mpp_tool_button_active" or "button"
-				button.style.width=108;button.style.height=28
-			end
+		local oil=data.choices.layout_choice=="oil"
+		local train=oil and data.choices.oil_output_station_choice or not oil and data.choices.output_station_choice
+		local mode=train and "station" or not oil and data.choices.output_balance_choice and "balance" or "direct"
+		for key,button in pairs(ui.output_modes) do button.state=key==mode;button.enabled=enabled end
+		ui.output_balance_root.visible=mode=="balance"
+		ui.output_count.enabled=enabled and mode=="balance"
+		ui.station_options.visible=train
+		ui.capacity_fields.visible=data.choices.belt_merge_choice==true
+		for _,field in pairs(ui.output_train_fields) do field.enabled=enabled and train end
+		for kind,button in pairs(ui.station_equipment) do button.enabled=enabled and data.choices["station_"..kind.."_choice"]~=nil end
+		for side,button in pairs(ui.output_loading_buttons) do
+			button.enabled=enabled;button.toggled=side==(data.choices.output_loading_side_choice or "double")
 		end
 	end
 	ui.undo_button.enabled=draft~=nil or (data.last_state and #data.last_state._collected_ghosts>0) or false
@@ -148,13 +146,14 @@ function preview.request(data,output_change,typing)
 	if not draft or draft.applying then return end
 	if not output_change then draft.output_basis=nil end
 	draft.output_change=output_change==true
-	if data.choices.belt_merge_choice and data.belt_load_invalid then
+	local oil=data.choices.layout_choice=="oil"
+	if not oil and data.choices.belt_merge_choice and data.belt_load_invalid then
 		preview.invalidate(data,{"mpp.belt_load_invalid"});return
 	end
-	if data.choices.output_station_choice and data.output_station_count_invalid then
+	if (oil and data.choices.oil_output_station_choice or not oil and data.choices.output_station_choice) and data.output_station_count_invalid then
 		preview.invalidate(data,{"mpp.output_station_count_error",8,16});return
 	end
-	if not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then
+	if not oil and not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then
 		preview.invalidate(data,{"mpp.output_balance_count_error",32});return
 	end
 	if not data.choices.belt_planner_choice then
@@ -182,7 +181,7 @@ end
 
 function preview.set_belt_target(data, target)
 	local draft=data.preview
-	if not draft or draft.applying or not draft.belt_specification then return false end
+	if not draft or draft.applying or (not draft.belt_specification and data.choices.layout_choice~="oil") then return false end
 	local previous=draft.belt_target
 	if previous and previous.position.x==target.position.x and previous.position.y==target.position.y
 		and previous.direction==target.direction and (previous.mirror or false)==(target.mirror or false)

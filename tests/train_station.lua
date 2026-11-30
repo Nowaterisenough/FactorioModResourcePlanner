@@ -239,3 +239,18 @@ for _, choice in ipairs{"small-electric-pole", "none", "zero_gap"} do
 end
 obstacle_module.can_place=can_place
 print("Train station OK: "..cases.." train/side layouts, "..arms.." loading arms, pole coverage, underground pairs and transforms")
+
+-- Rear engines extend the rail and move its entry signal without moving the wagon unloading line.
+local function train_extent(rear)
+ local g=assert(station.geometry(2,{output_locomotive_count_choice=2,output_wagon_count_choice=4,
+  output_rear_count_choice=rear,output_loading_side_choice="single"},"express-transport-belt"))
+ local last,first_chest,entry=-math.huge,math.huge,nil
+ for _,e in ipairs(g.specs) do
+  if e.station_rail then last=math.max(last,e.x) end
+  if e.name=="steel-chest" then first_chest=math.min(first_chest,e.x) end
+  if e.name=="rail-chain-signal" then entry=e.x end
+ end
+ return last,first_chest,entry
+end
+local a,x,s1=train_extent(0);local b,y,s2=train_extent(2)
+assert(b-a==14 and x==y and s2-s1==14)

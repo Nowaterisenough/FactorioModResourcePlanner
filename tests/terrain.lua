@@ -156,6 +156,16 @@ for _,mode in ipairs{1,2} do
  choices._force_build_mode=nil
  check(terrain.blocks_entity({type="simple-entity"},choices),"ordinary plan inherits forced rock clearing")
 end
+for _,name in ipairs{"ammoniacal-ocean","ammoniacal-ocean-2","brash-ice"} do
+ local ice=tile(name,{water_tile=true},{name="ice-platform"})
+ for _,water in ipairs{true,false} do
+  local choices={fill_water_choice=water,fill_other_choice=not water}
+  configuration.migrate_terrain_choices(choices)
+  check(choices.fill_ice_choice==water,"existing Aquilo permission must follow the previous water setting")
+  choices.fill_ice_choice=not water
+  check(terrain.blocks_tile(ice,choices)==water and terrain.blocks_tile(hazards[1],choices)==not water,"independent Aquilo fill")
+ end
+end
 local legacy={cliff_mode_choice="remove",terrain_mode_choice="fill",remove_entities_choice=false}
 configuration.migrate_terrain_choices(legacy)
 check(legacy.fill_water_choice and legacy.fill_lava_choice and legacy.fill_oil_ocean_choice and legacy.fill_other_choice,

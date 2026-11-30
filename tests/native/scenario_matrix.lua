@@ -9,8 +9,8 @@ local hazards={
  {"lava","fill_lava_choice"},{"lava-hot","fill_lava_choice"},
  {"oil-ocean-shallow","fill_oil_ocean_choice"},{"oil-ocean-shallow-2","fill_oil_ocean_choice"},
  {"oil-ocean-deep","fill_oil_ocean_choice"},{"oil-ocean-deep-2","fill_oil_ocean_choice"},
- {"ammoniacal-ocean","fill_water_choice"},{"ammoniacal-ocean-2","fill_water_choice"},
- {"brash-ice","fill_water_choice"},
+ {"ammoniacal-ocean","fill_ice_choice"},{"ammoniacal-ocean-2","fill_ice_choice"},
+ {"brash-ice","fill_ice_choice"},
 }
 for _,entry in ipairs(hazards) do
  for _,scenario in ipairs{"avoid-route","fill-target","avoid-target"} do
@@ -20,7 +20,7 @@ for _,entry in ipairs(hazards) do
 end
 for _,entry in ipairs{{"water","fill_water_choice","landfill"},
  {"lava","fill_lava_choice","foundation"},{"oil-ocean-deep","fill_oil_ocean_choice","foundation"},
- {"ammoniacal-ocean","fill_water_choice","planet-discovery-aquilo"}} do
+ {"ammoniacal-ocean","fill_ice_choice","planet-discovery-aquilo"}} do
  add{id=entry[1].."-fill-unresearched",tile=entry[1],fill_flag=entry[2],locked_tech=entry[3],fill=true,output_only=true}
 end
 for _,entry in ipairs{hazards[1],hazards[3],hazards[7]} do

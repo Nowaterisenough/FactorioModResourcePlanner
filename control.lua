@@ -62,8 +62,8 @@ end
 local function set_belt_target(player, surface, position, direction, mirror, build_mode)
 	local data=storage.players[player.index]
 	if not data or (data.preview and data.preview.applying) then return end
-	if data.choices.output_station_choice and data.output_station_count_invalid then return end
-	if not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then return end
+	if data.choices.layout_choice~="oil" and data.choices.output_station_choice and data.output_station_count_invalid then return end
+	if data.choices.layout_choice~="oil" and not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then return end
 	local target={position=position,direction=direction,mirror=mirror}
 	if data.preview then
 		if data.preview.surface==surface and data.choices.belt_planner_choice then
@@ -108,7 +108,7 @@ end)
 local function select_preview(event,append)
 	local player=game.get_player(event.player_index)
 	if not player then return end
-	if event.item=="mpp-belt-planner" then
+	if event.item=="mpp-belt-planner" or event.item=="mpp-oil-output" then
 		local area=event.area
 		set_belt_target(player,event.surface,
 			{x=floor((area.left_top.x+area.right_bottom.x)/2)+0.5,y=floor((area.left_top.y+area.right_bottom.y)/2)+0.5},
@@ -323,7 +323,7 @@ local function rotate_belt_target(event, reverse)
 		end
 		return true
 	end
-	if not event.selected_prototype or event.selected_prototype.name~="mpp-belt-planner" then return false end
+	if not event.selected_prototype or (event.selected_prototype.name~="mpp-belt-planner" and event.selected_prototype.name~="mpp-oil-output") then return false end
 	local data=storage.players[event.player_index]
 	local direction=((data.belt_planner_direction or NORTH)+(reverse and -EAST or EAST))%ROTATION
 	data.belt_planner_direction=direction

@@ -27,6 +27,15 @@ data:extend{
 	},
 	{
 		type = "sprite",
+		name = "mpp_fill_mark",
+		filename = graphics.."no_entity.png",
+		size = 64,
+		mipmap_count = 3,
+		tint = {1, 0.12, 0.12, 1},
+		flags = { "icon" },
+	},
+	{
+		type = "sprite",
 		name = "mpp_no_entity_zero",
 		filename = graphics.."no_entity_zero.png",
 		size = 64,

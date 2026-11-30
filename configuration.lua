@@ -56,10 +56,12 @@ local belt_load = require("mpp.belt_load")
 ---@field remove_entities_choice boolean
 ---@field remove_trees_choice boolean
 ---@field remove_rocks_choice boolean
+---@field fill_ice_choice boolean
 ---@field fill_water_choice boolean
 ---@field fill_lava_choice boolean
 ---@field fill_oil_ocean_choice boolean
 ---@field fill_other_choice boolean
+---@field pipes_enabled_choice boolean
 ---@field pipe_choice string
 ---@field pipe_quality_choice string
 ---@field module_choice string
@@ -158,6 +160,8 @@ conf.default_config = {
 		space_belt_choice = "se-space-transport-belt",
 		space_belt_quality_choice = "normal",
 		lamp_choice = false,
+		lamp_entity_choice = "small-lamp",
+		lamp_quality_choice = "normal",
 		logistics_choice = "passive-provider-chest",
 		logistics_quality_choice = "normal",
 		terrain_mode_choice = "fill",
@@ -169,11 +173,14 @@ conf.default_config = {
 		remove_trees_choice = true,
 		remove_rocks_choice = true,
 		fill_water_choice = true,
+		fill_ice_choice = true,
 		fill_lava_choice = true,
 		fill_oil_ocean_choice = true,
-		fill_other_choice = true,
+		fill_other_choice = false,
+		pipes_enabled_choice = true,
 		pipe_choice = "pipe",
 		pipe_quality_choice = "normal",
+		equipment_modules = {},
 		module_choice = "none",
 		module_quality_choice = "normal",
 		beacon_choice = "none",
@@ -190,12 +197,14 @@ conf.default_config = {
 		output_balance_choice = false,
 		output_belt_count_choice = 8,
 		output_station_choice = false,
+		oil_output_station_choice = false,
 		station_chest_choice = "steel-chest",
 		station_chest_quality_choice = "normal",
 		station_inserter_choice = "bulk-inserter",
 		station_inserter_quality_choice = "normal",
 		output_locomotive_count_choice = 2,
 		output_wagon_count_choice = 4,
+		output_rear_count_choice = 1,
 		output_loading_side_choice = "double",
 		belt_merge_choice = false,
 		belt_load_min_choice = 0.8,
@@ -262,6 +271,7 @@ function conf.migrate_terrain_choices(choices)
 	if choices.remove_entities_choice == nil then
 		choices.remove_entities_choice = not terrain.retain_entities(choices)
 	end
+	if choices.fill_ice_choice==nil then choices.fill_ice_choice=choices.fill_water_choice end
 	for _, setting in ipairs(terrain.tile_choices) do
 		if choices[setting] == nil then choices[setting] = choices.terrain_mode_choice == "fill" end
 	end
@@ -331,6 +341,7 @@ function conf.update_player_data(player_index)
 	end
 
 	local old_choices = old_config.choices or {}
+	old_choices.output_rear_count_choice = old_choices.output_rear_count_choice or 0
 	conf.migrate_statistics_choice(old_choices)
 	conf.migrate_terrain_choices(old_choices)
 	belt_load.migrate_choices(old_choices)

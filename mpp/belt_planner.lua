@@ -10,7 +10,8 @@ local belt_load = require("mpp.belt_load")
 local forced_build = require("mpp.forced_build")
 local belt_planner = {}
 local blueprint_name = "mpp-blueprint-belt-planner"
-local station_cursor_version = 6
+local station_cursor_version = 7
+local fluid_output = require("oil.output")
 local search_directions={WEST,NORTH,SOUTH,EAST}
 local landfill_hazards
 
@@ -79,10 +80,27 @@ local function station_grid_matches(stack)
 		and offset and offset.x==0 and offset.y==0
 end
 
+local function station_cursor_entities(layout,direction,mirror)
+	if layout.fluid_station then return fluid_output.cursor_entities(layout.fluid_station,direction,mirror) end
+	return train_station.cursor_entities(layout,direction,mirror)
+end
+
+local function set_station_cursor(data,stack,layout,direction,signature,label)
+	data.belt_cursor_station_signature=signature
+	data.belt_cursor_station_layout=layout
+	data.belt_cursor_station_variants=nil
+	data.belt_cursor_restore=nil
+	stack.set_blueprint_entities({})
+	stack.set_blueprint_entities(station_cursor_entities(layout,direction,data.belt_cursor_mirror))
+	configure_station_grid(stack)
+	stack.label=label
+	return stack
+end
+
 local function queue_station_cursor(data,stack)
 	local layout=data.belt_cursor_station_layout
 	if not layout then return end
-	data.belt_cursor_restore={entities=train_station.cursor_entities(layout,data.belt_cursor_direction,
+	data.belt_cursor_restore={entities=station_cursor_entities(layout,data.belt_cursor_direction,
 		data.belt_cursor_mirror),tick=game.tick+1,station=true,label=stack.label}
 	stack.set_blueprint_entities({})
 	script.on_event(defines.events.on_tick,task_runner_handler)
@@ -119,26 +137,31 @@ function belt_planner.update_blueprint(player, spec)
 	if not stack or not stack.valid_for_read or stack.name ~= blueprint_name then return end
 	local entities = stack.get_blueprint_entities() or {}
 	local data = storage.players[player.index]
+	if spec.fluid_station then
+		local choices=spec.fluid_station
+		local heads=choices.output_locomotive_count_choice or 2
+		local wagons=choices.output_wagon_count_choice or 4
+		local rear=choices.output_rear_count_choice or 0
+		local direction=data.belt_cursor_direction or NORTH
+		local signature=table.concat({"oil",station_cursor_version,heads,wagons,rear,choices.pipe_choice,
+			choices.pipe_quality_choice,direction,tostring(data.belt_cursor_mirror)},":")
+		if data.belt_cursor_station_signature==signature and #entities>0 and station_grid_matches(stack) then return stack end
+		local label=heads.." [item=locomotive] + "..wagons.." [item=fluid-wagon]"..(rear>0 and " + "..rear.." [item=locomotive]" or "")
+		return set_station_cursor(data,stack,{fluid_station=choices},direction,signature,label)
+	end
 	if spec.station_choices then
 		local layout,err=train_station.geometry(spec.count,spec.station_choices,spec.belt_choice)
 		if not layout then player.print(err);return end
 		local direction=data.belt_cursor_direction or NORTH
 		local choices = spec.station_choices
-		local signature=table.concat({station_cursor_version,spec.count,layout.locomotives,layout.wagons,layout.outputs,spec.belt_choice,
+		local signature=table.concat({station_cursor_version,spec.count,layout.locomotives,layout.rear or 0,layout.wagons,layout.outputs,spec.belt_choice,
 			choices.pole_choice or "medium-electric-pole",choices.pole_quality_choice or "normal",
 			choices.station_chest_choice or "",choices.station_chest_quality_choice or "normal",
 			choices.station_inserter_choice or "",choices.station_inserter_quality_choice or "normal",
 			direction,tostring(data.belt_cursor_mirror)},":")
 		if data.belt_cursor_station_signature==signature and #entities==#layout.specs and station_grid_matches(stack) then return stack end
-		data.belt_cursor_station_signature=signature
-		data.belt_cursor_station_layout=layout
-		data.belt_cursor_station_variants=nil
-		data.belt_cursor_restore=nil
-		stack.set_blueprint_entities({})
-		stack.set_blueprint_entities(train_station.cursor_entities(layout,direction,data.belt_cursor_mirror))
-		configure_station_grid(stack)
-		stack.label=layout.locomotives.." [item=locomotive] + "..layout.wagons.." [item=cargo-wagon] | "..layout.outputs.." [item="..spec.belt_choice.."]"
-		return stack
+		local label=layout.locomotives.." [item=locomotive] + "..layout.wagons.." [item=cargo-wagon]"..((layout.rear or 0)>0 and " + "..layout.rear.." [item=locomotive]" or "").." | "..layout.outputs.." [item="..spec.belt_choice.."]"
+		return set_station_cursor(data,stack,layout,direction,signature,label)
 	end
 	if data.belt_cursor_station_layout then
 		stack.set_blueprint_entities({});entities={}
@@ -160,7 +183,7 @@ function belt_planner.update_blueprint(player, spec)
 	data.belt_cursor_restore = nil
 	data.belt_cursor_direction = direction
 	stack.set_blueprint_entities(orient_cursor_entities(entities, direction))
-	stack.label = count.." x [item="..spec.belt_choice.."]"
+	stack.label = count.." x [entity="..spec.belt_choice.."]"
 	return stack
 end
 
@@ -284,7 +307,7 @@ function belt_planner.create_state(spec, target, choices)
 		remove_entities_choice=choices.remove_entities_choice,
 		remove_trees_choice=choices.remove_trees_choice, remove_rocks_choice=choices.remove_rocks_choice,
 		fill_water_choice=choices.fill_water_choice, fill_lava_choice=choices.fill_lava_choice,
-		fill_oil_ocean_choice=choices.fill_oil_ocean_choice, fill_other_choice=choices.fill_other_choice,
+		fill_oil_ocean_choice=choices.fill_oil_ocean_choice, fill_ice_choice=choices.fill_ice_choice, fill_other_choice=choices.fill_other_choice,
 		deconstruction_choice=choices.deconstruction_choice, landfill_choice=choices.landfill_choice,
 		_previous_state=choices._previous_state, _collected_ghosts=choices._collected_ghosts,
 		_deconstruction_orders=choices._deconstruction_orders,

@@ -10,13 +10,14 @@ station.default_wagons = 4
 station.max_locomotives = 8
 station.max_wagons = 16
 
-local function integer(value,maximum)
-	return type(value)=="number" and value==math.floor(value) and value>=1 and value<=maximum
+local function integer(value,maximum,minimum)
+	return type(value)=="number" and value==math.floor(value) and value>=(minimum or 1) and value<=maximum
 end
 
 function station.valid_choices(choices)
 	return integer(choices.output_locomotive_count_choice or 2,station.max_locomotives)
 		and integer(choices.output_wagon_count_choice or 4,station.max_wagons)
+		and integer(choices.output_rear_count_choice or 0,station.max_locomotives,0)
 end
 
 function station.through_loading(choices,belt_name)
@@ -30,7 +31,7 @@ function station.output_count(choices,belt_name)
 		or choices.output_loading_side_choice=="single" and 1 or 2)
 end
 
-station.output_choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice",
+station.output_choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice", "output_rear_count_choice",
 	"output_loading_side_choice", "station_chest_choice", "station_chest_quality_choice",
 	"station_inserter_choice", "station_inserter_quality_choice"}
 
@@ -190,7 +191,7 @@ function station.geometry(inputs,choices,belt_name,weights)
 		end
 	end
 	local left=-4
-	local right=math.ceil((7*(heads+wagons)+2)/2)*2
+	local right=math.ceil((7*(heads+wagons+(choices.output_rear_count_choice or 0))+2)/2)*2
 	for x=left,right,2 do add("straight-rail",x,0,E,{station_rail=true}) end
 	add("train-stop",0,-2,W,{station_control=true,station_name="Resource loading"})
 	if prototypes.entity["rail-signal"] and prototypes.entity["rail-chain-signal"] then
@@ -215,7 +216,7 @@ function station.geometry(inputs,choices,belt_name,weights)
 	local extent=0
 	for _,p in ipairs(specs) do extent=math.max(extent,math.abs(p.x),math.abs(p.y)) end
 	return {specs=specs,inputs=ports,loading_inputs=loading_inputs,keepout=keepout,outputs=outputs,extent=extent,
-		locomotives=heads,wagons=wagons,double=double,through_loading=through,reference=reference.source_label,groups=reference.groups,shared=reference.shared}
+		locomotives=heads,rear=choices.output_rear_count_choice or 0,wagons=wagons,double=double,through_loading=through,reference=reference.source_label,groups=reference.groups,shared=reference.shared}
 end
 
 function station.transform(x,y,direction,mirror)

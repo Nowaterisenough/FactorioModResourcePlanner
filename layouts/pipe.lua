@@ -29,7 +29,7 @@ function layout:restriction_miner(proto)
 end
 
 function layout:validate(state)
-	if state.pipe_choice == "none" then
+	if state.pipe_choice == "none" and state.pipes_enabled_choice~=false then
 		return false, {"mpp.msg_err_no_pipe_choice"}
 	end
 	return true
@@ -52,6 +52,7 @@ layout.prepare_belt_layout = compact.prepare_belt_layout
 ---@param self PipeLayout
 ---@param state SimpleState
 function layout:prepare_pipe_layout(state)
+	if state.pipes_enabled_choice==false then return simple.prepare_pipe_layout(self,state) end
 	local G, M = state.grid, state.miner
 	state.place_pipes = true
 	

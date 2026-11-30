@@ -50,9 +50,9 @@ default_style.mpp_blueprint_mode_button = {
 
 default_style.mpp_tool_button_active = table.deepcopy(default_style.mpp_selected_frame_action_button)
 default_style.mpp_tool_button_active.parent = "button"
-default_style.mpp_tool_button_active.width = 108
+default_style.mpp_tool_button_active.minimal_width = 64
 default_style.mpp_tool_button_active.height = 32
-default_style.mpp_tool_button = {type="button_style", parent="button", width=108, height=32}
+default_style.mpp_tool_button = {type="button_style", parent="button", minimal_width=64, height=32}
 
 default_style.mpp_blueprint_mode_button_active = {
 	type = "button_style",

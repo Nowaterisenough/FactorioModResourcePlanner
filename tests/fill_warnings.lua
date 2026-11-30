@@ -29,9 +29,11 @@ assert(result.fill_water_choice and result.fill_lava_choice and result.fill_oil_
 p.force.recipes.alternative.enabled=true
 assert(not warnings.for_player(p,choices).fill_water_choice,"alternative crafting unlock was ignored")
 p.surface.planet.name="aquilo"
-assert(warnings.for_player(p,choices).fill_water_choice,"Aquilo used unlocked landfill instead of ice")
+local ice_warnings, materials=warnings.for_player(p,choices)
+assert(ice_warnings.fill_ice_choice and not ice_warnings.fill_water_choice)
+assert(materials.fill_ice_choice[1]=="ice-platform" and materials.fill_water_choice[1]=="landfill")
 p.force.recipes.ice.enabled=true
-assert(not warnings.for_player(p,choices).fill_water_choice,"unlocked ice still warns")
+assert(not warnings.for_player(p,choices).fill_ice_choice,"unlocked ice still warns")
 p.force.recipes.ice.enabled=false
 p.surface.planet.name="mod-planet"
 p.surface.map_gen_settings={autoplace_settings={tile={settings={["mod-ocean"]={}}}}}

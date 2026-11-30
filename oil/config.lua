@@ -1,7 +1,7 @@
 local common = require("oil.vendor.common")
 local blacklist = require("mpp.blacklist")
 local terrain = require("mpp.terrain")
-local beacons = require("mpp.beacons")
+local modules = require("mpp.module_slots")
 
 local config = {}
 local cached_sections
@@ -99,6 +99,16 @@ function config.get_section(name)
 	end
 end
 
+-- A fluid loading station needs power even when the previous field used manual wiring.
+function config.station_pole()
+	local section=config.get_section('pole')
+	local fallback=section.values[1]
+	for _,proto in ipairs(section.values) do
+		if proto.name==section.default then return proto.name end
+	end
+	return fallback and fallback.name
+end
+
 function config.is_available(name, value)
 	local section = config.get_section(name)
 	for _, proto in ipairs(section and section.values or {}) do
@@ -114,6 +124,11 @@ function config.get_extractor_section(player_data)
 				if section.category==entity.prototype.resource_category then return section end
 			end
 		end
+	end
+	local data=player_data.oil_settings
+	if data and data.extractor_category then
+		local preferred=config.get_section(data.extractor_category)
+		if preferred and preferred.category then return preferred end
 	end
 	for _,section in ipairs(config.get_sections()) do if section.category then return section end end
 end
@@ -200,16 +215,9 @@ function config.get_resource_categories(player_data)
 end
 
 function config.module_plan(data, proto, quality)
-	local name = proto.type=="beacon" and "beacon_module" or proto.type=="mining-drill" and "module"
-	if not name then return end
-	local item = prototypes.item[data.choices[name.."_choice"] or "none"]
-	if not beacons.module_allowed(proto,item) then return end
-	local inventory = proto.type=="beacon" and defines.inventory.beacon_modules or defines.inventory.mining_drill_modules
-	local slots = proto.get_inventory_size(inventory,quality or "normal") or 0
-	if slots==0 then return end
-	local requests = {}
-	for slot=0,slots-1 do requests[#requests+1]={inventory=inventory,stack=slot} end
-	return {{id={name=item.name,quality=data.choices[name.."_quality_choice"] or "normal"},items={in_inventory=requests}}}
+	if proto.type=="beacon" or proto.type=="mining-drill" then
+		return modules.plan(data.choices, proto, quality)
+	end
 end
 
 return config

@@ -1,7 +1,7 @@
 local directions={"north","east","south","west"}
 local types={"mining-drill","transport-belt","underground-belt","electric-pole","pipe","pipe-to-ground",
 	"heat-pipe","beacon","lamp","container","logistic-container","inserter","assembling-machine","furnace",
-	"splitter","storage-tank","straight-rail","train-stop","rail-signal","rail-chain-signal","locomotive","cargo-wagon"}
+	"splitter","pump","storage-tank","straight-rail","train-stop","rail-signal","rail-chain-signal","locomotive","cargo-wagon"}
 local belt_indexes={east=1,west=2,north=3,south=4,east_to_north=5,north_to_east=6,
 	west_to_north=7,north_to_west=8,south_to_east=9,east_to_south=10,south_to_west=11,west_to_south=12,
 	starting_south=13,ending_south=14,starting_west=15,ending_west=16,
@@ -113,6 +113,17 @@ for _,entity_type in ipairs(types) do
 					local previous={}
 					for _,part in ipairs{"stone_path_lower","stone_path","tie","screw","metal"} do collect(pictures[part],previous,0) end
 					register(name,direction,previous)
+				elseif entity_type=="storage-tank" and proto.pictures and proto.pictures.picture then
+					local layers={}
+					local picture=proto.pictures.picture
+					local sheets=picture.sheets or (picture.sheet and {picture.sheet})
+					if sheets then
+						for _,sheet in ipairs(sheets) do
+							local frame=(direction_index-1)%(sheet.frames or 1)
+							collect(sheet,layers,0,frame,sheet.frames)
+						end
+					else collect(picture[direction] or picture,layers,direction_index-1) end
+					register(name,direction,layers)
 				elseif entity_type=="inserter" then
 					local layers={};collect(proto.platform_picture,layers,direction_index-1)
 					register(name,direction,layers)

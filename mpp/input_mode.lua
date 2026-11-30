@@ -19,11 +19,22 @@ local function cursor_mode(player)
 	local stack = player and player.cursor_stack
 	if not stack or not stack.valid_for_read then return end
 	if stack.name == "resource-planner" then return "select" end
-	if stack.name == "mpp-blueprint-belt-planner" or stack.name == "mpp-belt-planner" then return "output" end
+	if stack.name == "mpp-oil-output" or stack.name == "mpp-blueprint-belt-planner" or stack.name == "mpp-belt-planner" then return "output" end
 end
 
 function input_mode.output_specification(data, player)
-	if data.choices.layout_choice == "oil" then return end
+	if data.choices.layout_choice == "oil" then
+		local draft,choices=data.preview,data.choices
+		if not draft or draft.output_only or (player and draft.surface~=player.surface) then return end
+		if choices.oil_output_station_choice and (data.output_station_count_invalid or not train_station.valid_choices(choices)) then return end
+		local spec={count=1,belt_choice=choices.pipe_choice or "pipe",belt_quality_choice=choices.pipe_quality_choice or "normal"}
+		if choices.oil_output_station_choice then
+			spec.fluid_station={oil_output_station_choice=true,pipe_choice=spec.belt_choice,pipe_quality_choice=spec.belt_quality_choice,
+				output_locomotive_count_choice=choices.output_locomotive_count_choice,output_wagon_count_choice=choices.output_wagon_count_choice,
+				output_rear_count_choice=choices.output_rear_count_choice}
+		end
+		return spec
+	end
 	if data.choices.output_station_choice and (data.output_station_count_invalid or not train_station.valid_choices(data.choices)) then return end
 	if not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then return end
 	local draft = data.preview
@@ -57,7 +68,7 @@ function input_mode.idle(data, player)
 	if player then
 		changing[player.index] = true
 		belt_planner.release_cursor(data, player)
-		if cursor_mode(player) == "select" then player.clear_cursor() end
+		if cursor_mode(player) then player.clear_cursor() end
 		changing[player.index] = nil
 	end
 	input_mode.update_gui(data)

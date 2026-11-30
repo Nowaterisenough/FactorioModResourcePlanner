@@ -1057,6 +1057,42 @@ do
 	station.geometry=original_geometry
 	cases=cases+2
 end
+-- A fluid station uses the same held blueprint and pre-build lifecycle as a mine.
+do
+	local spec,data=fixture()
+	local player,choices=spec.player,data.choices
+	data.preview={surface=spec.surface,player_index=player.index}
+	choices.layout_choice="oil";choices.oil_output_station_choice=true
+	choices.pipe_quality_choice="rare";choices.output_rear_count_choice=1
+	local stack=player.cursor_stack
+	assert(input_mode.output(data,player) and stack.name=="mpp-blueprint-belt-planner")
+	local function count_entities(name)
+		local count=0
+		for _,e in ipairs(stack.entities) do if e.name==name then count=count+1 end end
+		return count
+	end
+	assert(count_entities("storage-tank")==9 and count_entities("pump")==12 and count_entities("rail-chain-signal")==1)
+	planner.rotate_cursor(player,{},false)
+	game.tick=game.tick+1;planner.restore_cursors()
+	planner.flip_cursor(player,true)
+	game.tick=game.tick+1;planner.restore_cursors()
+	local held=stack.get_blueprint_entities()
+	local target=planner.take_cursor_target(player,{position={x=-10.2,y=10.7},direction=N})
+	assert(target.direction==W and target.mirror and target.position.x==-11 and target.position.y==11)
+	local pieces=require("oil.output").geometry(choices,nil,target)
+	assert(#pieces==#held)
+	for i,piece in ipairs(pieces) do
+		local e=held[i]
+		assert(e.position.x+target.position.x-1==piece.position.x and e.position.y+target.position.y-1==piece.position.y and e.direction==piece.direction)
+	end
+	-- Switching to a direct outlet while restoration is queued must drop all rails.
+	choices.oil_output_station_choice=false
+	assert(input_mode.output(data,player));game.tick=game.tick+1;planner.restore_cursors()
+	assert(#stack.entities==1 and stack.entities[1].name=="pipe" and stack.entities[1].quality=="rare" and not stack.blueprint_snap_to_grid)
+	choices.oil_output_station_choice=true;choices.output_wagon_count_choice=1
+	assert(input_mode.output(data,player) and count_entities("storage-tank")==2 and count_entities("pump")==3 and stack.blueprint_absolute_snapping)
+	cases=cases+3
+end
 -- Perpendicular output bands both outside and through the middle of a large mine.
 -- Each independent lane must reach its own port without search expanding into open ground.
 for _,rotation in ipairs{"west","north","east","south"} do

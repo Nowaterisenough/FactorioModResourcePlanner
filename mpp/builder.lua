@@ -103,6 +103,10 @@ function builder.create_entity_builder(state, opts)
 		ghost.player = _player
 		ghost.force = _force
 		---@diagnostic disable-next-line: assign-type-mismatch
+		if ghost.thing=="lamp" then
+			ghost.name=state.lamp_entity_choice or ghost.name
+			ghost.quality=state.lamp_quality_choice or ghost.quality
+		end
 		ghost.inner_name = ghost.name
 		ghost.name="entity-ghost"
 		local position = coord_revert_world(gx, gy, DIR, ghost.grid_x, ghost.grid_y, tw, th)

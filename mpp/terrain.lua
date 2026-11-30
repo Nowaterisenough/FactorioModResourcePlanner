@@ -5,11 +5,12 @@ function terrain.avoid_cliffs(choices)
 	return choices.avoid_cliffs_choice == true or choices.avoid_obstacles_choice == true
 end
 
-local tile_choices = {"fill_water_choice", "fill_lava_choice", "fill_oil_ocean_choice", "fill_other_choice"}
+local tile_choices = {"fill_water_choice", "fill_lava_choice", "fill_oil_ocean_choice", "fill_ice_choice", "fill_other_choice"}
 terrain.tile_choices = tile_choices
 
 function terrain.fill_setting(tile)
 	local name, layers = tile.name, tile.prototype.collision_mask.layers
+	if name=="brash-ice" or name:find("ammoniacal-ocean",1,true)==1 then return "fill_ice_choice" end
 	return (layers.lava_tile or name:find("lava", 1, true)) and "fill_lava_choice"
 		or (name:find("oil-ocean", 1, true) or name:find("lightning", 1, true)) and "fill_oil_ocean_choice"
 		or layers.water_tile and "fill_water_choice" or "fill_other_choice"
@@ -18,6 +19,8 @@ end
 function terrain.avoid_tiles(choices, tile)
 	if tile then
 		local setting = terrain.fill_setting(tile)
+		-- Pending plans from older saves used their water choice for Aquilo oceans.
+		if setting=="fill_ice_choice" and choices[setting]==nil then setting="fill_water_choice" end
 		if choices[setting] ~= nil then return choices[setting] ~= true end
 	else
 		local independent = false

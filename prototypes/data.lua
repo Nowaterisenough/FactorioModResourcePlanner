@@ -120,4 +120,9 @@ belt_target.icons = {{icon="__base__/graphics/icons/transport-belt.png", icon_si
 belt_target.icon = nil
 belt_target.select = {border_color={0.4,0.7,1}, cursor_box_type="pair", mode="any-tile"}
 belt_target.alt_select = table.deepcopy(belt_target.select)
-data:extend{belt_target}
+local oil_target=table.deepcopy(belt_target)
+oil_target.name="mpp-oil-output"
+oil_target.localised_name={"mpp.oil_direct"}
+oil_target.localised_description={"mpp.oil_output_hint"}
+oil_target.icons={{icon="__base__/graphics/icons/pipe.png",icon_size=64}}
+data:extend{belt_target,oil_target}

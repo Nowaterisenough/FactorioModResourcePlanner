@@ -101,6 +101,8 @@ end
 ---@param player LuaPlayer
 local function reset_gui(player, player_data)
 	preview.cancel(player_data,true)
+	local editor = player.gui.screen.mpp_equipment_editor
+	if editor then editor.destroy() end
 	local root = player.gui.left["mpp_settings_frame"] or player.gui.screen["mpp_settings_frame"]
 	if root then
 		root.destroy()

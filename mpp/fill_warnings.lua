@@ -1,4 +1,4 @@
--- Advisory only: recipe availability never changes terrain or placement choices.
+-- Describe fill materials and their recipe availability using the same cover tiles as construction.
 local terrain = require("mpp.terrain")
 local warnings = {}
 local recipes_by_item
@@ -62,26 +62,31 @@ function warnings.for_player(player, choices)
 	local surface = player.surface
 	local settings = surface.map_gen_settings.autoplace_settings
 	for name in pairs(settings and settings.tile and settings.tile.settings or {}) do add(name) end
-	if not covers.fill_water_choice then
-		add(surface.planet and surface.planet.name == "aquilo" and "ammoniacal-ocean" or "water")
-	end
+	if not covers.fill_water_choice then add("water") end
 	if not covers.fill_lava_choice then add("lava") end
 	if not covers.fill_oil_ocean_choice then add("oil-ocean-shallow") end
-	local result = {}
+	if not covers.fill_ice_choice then add("ammoniacal-ocean");add("brash-ice") end
+	local result, materials = {}, {}
 	for key, tiles in pairs(covers) do
 		local ordered = {}; for name in pairs(tiles) do ordered[#ordered + 1] = name end
 		table.sort(ordered)
-		local missing = {""}
+		local missing, seen, names = {""}, {}, {}
 		for _, name in ipairs(ordered) do
-			local materials = locked_materials(player.force, tiles[name])
-			if materials then
+			local cover=tiles[name]
+			for _,item in pairs(cover.items_to_place_this or {}) do
+				if not seen[item.name] then names[#names+1]=item.name;seen[item.name]=true end
+			end
+			local locked = locked_materials(player.force, cover)
+			if locked then
 				if #missing > 1 then missing[#missing + 1] = ", " end
-				missing[#missing + 1] = materials
+				missing[#missing + 1] = locked
 			end
 		end
+		table.sort(names)
+		materials[key]=names
 		if #missing > 1 then result[key] = {"mpp.fill_research_warning", missing} end
 	end
-	return result
+	return result, materials
 end
 
 return warnings

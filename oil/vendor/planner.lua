@@ -1,3 +1,5 @@
+local fluid_output = require("oil.output")
+local oil_config = require("oil.config")
 -- Adapted from Oil Outpost Planner 1.7.0 by Coppermine (MIT).
 -- See oil/vendor/license and oil/readme.md.
 -- Keep upstream temporary globals inside this module.
@@ -838,21 +840,22 @@ local function heat_targets(entities)
     local entity_pos = entity.position
     local entity_proto = entity.prototype
     local entity_radius = entity_proto.selection_box.right_bottom.x
-    local heat_pipe_range = entity_radius + 0.5
+    local rx,ry=entity_radius+.5,entity_proto.selection_box.right_bottom.y+.5
+    if entity.direction==defines.direction.east or entity.direction==defines.direction.west then rx,ry=ry,rx end
 
     local subtargets = {}
-    for x = -heat_pipe_range,heat_pipe_range
+    for x = -rx,rx
     do
-      local pos = { x = entity_pos.x + x, y = entity_pos.y + heat_pipe_range }
+      local pos = { x = entity_pos.x + x, y = entity_pos.y + ry }
       table.insert(subtargets, pos)
-      local pos2 = { x = entity_pos.x + x, y = entity_pos.y - heat_pipe_range }
+      local pos2 = { x = entity_pos.x + x, y = entity_pos.y - ry }
       table.insert(subtargets, pos2)
     end
-    for y = 1-heat_pipe_range,heat_pipe_range-1
+    for y = 1-ry,ry-1
     do
-      local pos = { x = entity_pos.x + heat_pipe_range, y = entity_pos.y + y }
+      local pos = { x = entity_pos.x + rx, y = entity_pos.y + y }
       table.insert(subtargets, pos)
-      local pos2 = { x = entity_pos.x - heat_pipe_range, y = entity_pos.y + y }
+      local pos2 = { x = entity_pos.x - rx, y = entity_pos.y + y }
       table.insert(subtargets, pos2)
     end
     table.insert(targets, subtargets)
@@ -1024,6 +1027,25 @@ local function pole_tree(args)
     }
   end
 
+  if args.station_feeds then
+    -- The field network can join either end of the loading line.
+    local reach=math.min(wire_reach,prototypes.entity["medium-electric-pole"].get_max_wire_distance("normal"))
+    local parity=(size%2)/2
+    local near,seen={},{}
+    for _,feed in ipairs(args.station_feeds) do
+      for x=math.ceil(feed.x-reach-parity)+parity,feed.x+reach do
+        for y=math.ceil(feed.y-reach-parity)+parity,feed.y+reach do
+          local pos={x=x,y=y}
+          local key=Pos2Str(pos)
+          if not seen[key] and not offset_forbidden[key] and (x-feed.x)^2+(y-feed.y)^2<=reach^2 and in_bounds(offset_bounds,pos) then
+            near[#near+1]=pos
+            seen[key]=true
+          end
+        end
+      end
+    end
+    targets[#targets+1]=near
+  end
   return {targets=targets, bounds=offset_bounds, adjacency=pole_adjacency,
     forbidden=offset_forbidden, forbid_adjacency=forbid_adjacency, skip_flood_fill=true}
 end
@@ -1101,6 +1123,10 @@ local function begin(state,debug)
   local heat_pipe_type = player_data.choices["heat-pipe_choice"]
   local beacon_type = player_data.choices.beacon_choice
   local power_pole_type = player_data.choices.pole_choice
+  if state.oil_output_station_choice and (not power_pole_type or power_pole_type=="none") then
+    power_pole_type=oil_config.station_pole()
+    if not power_pole_type then debug({"mpp.output_station_equipment",{"mpp.settings_pole_label"}});return end
+  end
 
   local default_quality_proto = common.get_default_quality()
   local default_quality = nil
@@ -1212,10 +1238,25 @@ local function begin(state,debug)
     max_y=max_y,
   }
 
-  return {phase="scan",bounds=bounds,positions=positions,outlets=out_pipe_sets,forbidden=forbidden_points,
+  local output, terminal, station_feeds=fluid_output.geometry(state,bounds)
+  if terminal then
+    if state.belt_target and (terminal.x<bounds.min_x-256 or terminal.x>bounds.max_x+256 or terminal.y<bounds.min_y-256 or terminal.y>bounds.max_y+256) then
+      debug({"mpp.oil_output_distance"});return
+    end
+    table.insert(out_pipe_sets,{terminal})
+  end
+  local function include(pos)
+    bounds.min_x=math.min(bounds.min_x,math.floor(pos.x)-4+.5);bounds.min_y=math.min(bounds.min_y,math.floor(pos.y)-4+.5)
+    bounds.max_x=math.max(bounds.max_x,math.floor(pos.x)+4+.5);bounds.max_y=math.max(bounds.max_y,math.floor(pos.y)+4+.5)
+  end
+  if terminal then include(terminal) end
+  for _,piece in ipairs(output) do include(piece.position) end
+  local names=table.deepcopy(fluid_output.station_entities)
+  names.pump,names.pipe,names.underground,names.heat=pumpjack_type,pipe_type,underground_pipe_type,heat_pipe_type
+  names.beacon,names.pole=beacon_type,power_pole_type
+  return {phase="scan",bounds=bounds,output=output,positions=positions,outlets=out_pipe_sets,forbidden=forbidden_points,
     patches=oil_patches,needs_heat=entities_require_heating and heat_pipe_type~="none",radius=pumpjack_radius,beacon_radius=beacon_radius,
-    names={pump=pumpjack_type,pipe=pipe_type,underground=underground_pipe_type,heat=heat_pipe_type,
-      beacon=beacon_type,pole=power_pole_type},
+    names=names,station_feeds=station_feeds,
     qualities={pump=pumpjack_quality,pipe=pipe_quality,underground=underground_pipe_quality,heat=heat_pipe_quality,
       beacon=beacon_quality,pole=power_pole_quality},beacons={},placements={},ignored=obstacles.ignored_entities(state)}
 end
@@ -1229,8 +1270,8 @@ end
 local function begin_heat(job)
   local entities={}
   local forbidden=CopyTable(job.forbidden)
-  local function add(pos,kind)
-    table.insert(entities,{position=pos,prototype=prototypes.entity[job.names[kind]]})
+  local function add(pos,kind,direction)
+    table.insert(entities,{position=pos,prototype=prototypes.entity[job.names[kind]],direction=direction})
     forbidden[Pos2Str(pos)]=true
   end
   for _,pos in pairs(job.route.pipes) do add(pos,"pipe") end
@@ -1238,6 +1279,9 @@ local function begin_heat(job)
   job.pipe_positions={}
   for _,e in ipairs(entities) do table.insert(job.pipe_positions,e.position) end
   for _,pos in ipairs(job.positions) do add(pos,"pump") end
+  for _,piece in ipairs(job.output or {}) do
+    if piece.kind=="loader" or piece.kind=="tank" or piece.kind=="pipe" then add(piece.position,piece.kind,piece.direction) end
+  end
   job.tree={targets=heat_targets(entities),bounds=job.bounds,adjacency=orthogonal_neighbours,forbidden=forbidden}
   job.phase="heat"
 end
@@ -1258,6 +1302,7 @@ local function finish_route(job,heat)
   for _,pos in pairs(job.route.pipes) do add_pipe("pipe",pos) end
   for _,pair in pairs(job.route.undergrounds) do add_pipe("underground",pair.pos,pair.direction) end
   for _,pos in pairs(heat or {}) do add_pipe("heat",pos) end
+  for _,piece in ipairs(job.output or {}) do table.insert(job.placements,piece) end
   job.route,job.pipe_positions,job.pipe_forbidden,job.tree,job.outlets=nil,nil,nil,nil,nil
   job.phase="beacons"
 end
@@ -1312,7 +1357,21 @@ function layout.step(state,observers)
     return
   end
   if job.phase=="scan" then
-    if scan(job,state) then begin_pipes(job) end
+    if scan(job,state) then
+      for _,piece in ipairs(job.output or {}) do
+        local name=job.names[piece.kind]
+        local footprint=obstacles.entity_box(name,piece.position,piece.direction)
+        for x=CeilHalf(footprint.left_top.x),FloorHalf(footprint.right_bottom.x) do
+          for y=CeilHalf(footprint.left_top.y),FloorHalf(footprint.right_bottom.y) do
+            local key=Pos2Str{x=x,y=y}
+            if job.forbidden[key] then message({"mpp.output_station_blocked"});return false end
+            job.forbidden[key]=true
+          end
+        end
+        if piece.kind=="feed_pole" then job.station_feed=piece.position end
+      end
+      begin_pipes(job)
+    end
   elseif job.phase=="pipes" then
     local tree=SolveSteinerTree(job.tree,message)
     if not tree then return end
@@ -1354,7 +1413,7 @@ function layout.step(state,observers)
         local box=proto.collision_box
         job.tree=pole_tree{bounds=job.bounds,forbidden=job.forbidden,
           targets={{poss=job.positions,radius=job.radius},{poss=job.beacons,radius=job.beacon_radius}},
-          wire_reach=proto.get_max_wire_distance(q),supply_distance=proto.get_supply_area_distance(q),
+          station_feeds=job.station_feeds or (job.station_feed and {job.station_feed}),wire_reach=proto.get_max_wire_distance(q),supply_distance=proto.get_supply_area_distance(q),
           size=math.ceil(box.right_bottom.x-box.left_top.x)}
       end
       local tree=SolveSteinerTree(job.tree,message)

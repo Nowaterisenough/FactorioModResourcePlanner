@@ -206,6 +206,9 @@ local function create_state(event)
 		state.belt_quality_choice = state.space_belt_quality_choice
 	end
 
+	-- Keep the player's pipe type and quality for the next time piping is enabled.
+	if state.layout_choice~="oil" and state.pipes_enabled_choice==false then state.pipe_choice="none" end
+
 	state.debug_dump = mpp_util.get_dump_state(event.player_index)
 
 	if state.layout_choice == "blueprints" then

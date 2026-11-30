@@ -14,21 +14,21 @@ script.on_nth_tick(1,function()
  local function expect(name,warning)
   local c=control(name)
   assert(c and c.valid and c.enabled,"unresearched fill must remain enabled: "..name)
-  assert((c.caption[1]=="mpp.fill_research_warning_caption")==warning,"wrong research warning: "..name)
+  assert(c.icons.warning.visible==warning,"wrong research warning: "..name)
  end
  local function research(name,researched)
   local tech=force.technologies[name]
   tech.researched=researched
   script.get_event_handler(researched and defines.events.on_research_finished or defines.events.on_research_reversed){research=tech}
  end
- for _,name in ipairs{"fill_water","fill_lava","fill_oil_ocean"} do expect(name,false) end
+ for _,name in ipairs{"fill_water","fill_lava","fill_oil_ocean","fill_ice"} do expect(name,false) end
  research("landfill",false);research("foundation",false);research("planet-discovery-aquilo",false)
  assert(not force.recipes.landfill.enabled and not force.recipes.foundation.enabled and not force.recipes["ice-platform"].enabled)
- for _,name in ipairs{"fill_water","fill_lava","fill_oil_ocean"} do
+ for _,name in ipairs{"fill_water","fill_lava","fill_oil_ocean","fill_ice"} do
   expect(name,true)
   for _,state in ipairs{false,true} do
-   local c=control(name);c.state=state
-   script.get_event_handler(defines.events.on_gui_checked_state_changed){player_index=p.index,element=c}
+   local c=control(name)
+   if c.toggled~=state then script.get_event_handler(defines.events.on_gui_click){player_index=p.index,element=c,button=defines.mouse_button_type.left} end
    assert(d.choices[name.."_choice"]==state,"warning blocked checkbox")
    expect(name,true)
   end
@@ -37,7 +37,7 @@ script.on_nth_tick(1,function()
  local water=control("fill_water")
  research("landfill",true)
  expect("fill_water",false);expect("fill_lava",true);expect("fill_oil_ocean",true)
- assert(water.valid and water==control("fill_water") and water.state,"research rebuilt or reset checkbox")
+ assert(water.valid and water==control("fill_water") and water.toggled,"research rebuilt or reset checkbox")
  research("foundation",true)
  expect("fill_lava",false);expect("fill_oil_ocean",false)
  research("foundation",false)
@@ -46,11 +46,12 @@ script.on_nth_tick(1,function()
  local aquilo=game.planets.aquilo.surface or game.planets.aquilo.create_surface()
  p.teleport({0,0},aquilo)
  script.get_event_handler(defines.events.on_player_changed_surface){player_index=p.index,surface_index=origin.index}
- expect("fill_water",true)
- assert(helpers.table_to_json(control("fill_water").tooltip):find("ice-platform",1,true),"Aquilo warning must name ice platform")
+ expect("fill_water",false);expect("fill_ice",true)
+ assert(control("fill_ice").icons.material.sprite=="item/ice-platform")
+ assert(control("fill_water").icons.material.sprite=="item/landfill")
  research("planet-discovery-aquilo",true)
- expect("fill_water",false)
- assert(control("fill_water").state,"Aquilo research reset selected fill")
+ expect("fill_ice",false)
+ assert(control("fill_ice").toggled,"Aquilo research reset selected fill")
  p.teleport({0,0},origin)
  script.get_event_handler(defines.events.on_player_changed_surface){player_index=p.index,surface_index=aquilo.index}
  expect("fill_water",false)
@@ -67,6 +68,6 @@ script.on_nth_tick(1,function()
  d.choices.layout_choice="oil";gui.show_interface(p)
  research("foundation",false)
  expect("fill_lava",true);expect("fill_oil_ocean",true)
- assert(control("fill_oil_ocean").state,"oil mode reset fill choice")
+ assert(control("fill_oil_ocean").toggled,"oil mode reset fill choice")
  log("PLACEMENT COMPLETE: terrain research warnings, editable options, live unlock/reversal, Aquilo, force and oil mode")
 end)
