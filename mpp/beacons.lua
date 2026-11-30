@@ -1,3 +1,4 @@
+local modules = require("mpp.module_slots")
 local util = require("mpp.mpp_util")
 local obstacles = require("mpp.obstacles")
 local beacon_rows = require("mpp.beacon_rows")
@@ -22,26 +23,15 @@ function beacons.enabled(state)
 		and not (miner and miner.effect_receiver and not miner.effect_receiver.uses_beacon_effects)
 end
 
-function beacons.module_allowed(proto,item)
-	if not proto or not item or item.type~="module" then return false end
-	if proto.allowed_module_categories and not proto.allowed_module_categories[item.category] then return false end
-	for effect,value in pairs(item.get_module_effects("normal")) do
-		-- Native restrictions reject bonuses, not penalties such as a speed module's negative quality.
-		if value>0 and proto.allowed_effects and not proto.allowed_effects[effect] then return false end
-	end
-	return true
-end
+beacons.module_allowed = modules.allowed
 
 local function settings(state)
 	local proto=prototypes.entity[state.beacon_choice]
 	local quality=state.beacon_quality_choice or "normal"
-	local module=prototypes.item[state.beacon_module_choice or "none"]
-	local effects=module and beacons.module_allowed(proto,module)
-		and module.get_module_effects(state.beacon_module_quality_choice or "normal") or {}
-	local slots=proto.get_inventory_size(defines.inventory.beacon_modules,quality) or 0
+	local effects=modules.effects(state,proto,quality)
 	local level=prototypes.quality[quality] and prototypes.quality[quality].level or 0
 	local efficiency=proto.distribution_effectivity+(proto.distribution_effectivity_bonus_per_quality_level or 0)*level
-	return proto,effects,slots,efficiency
+	return proto,effects,efficiency
 end
 
 local function influence(proto,count)
@@ -54,7 +44,7 @@ end
 function beacons.effect_calculator(state)
 	local zero={speed=0,productivity=0}
 	if not beacons.enabled(state) then return function() return zero end end
-	local proto,effects,slots,efficiency=settings(state)
+	local proto,effects,efficiency=settings(state)
 	local prepared,counts=state._beacons_prepared,state._beacon_counts
 	local upper=0
 	if not prepared then
@@ -64,8 +54,8 @@ function beacons.effect_calculator(state)
 			*(ceil((drill.tile_height+2*distance)/proto.tile_height)+2)
 		for n=1,count do upper=max(upper,influence(proto,n)) end
 	end
-	local speed=(prepared and (effects.speed or 0) or max(0,effects.speed or 0))*slots*efficiency
-	local productivity=max(0,effects.productivity or 0)*slots*efficiency
+	local speed=(prepared and (effects.speed or 0) or max(0,effects.speed or 0))*efficiency
+	local productivity=max(0,effects.productivity or 0)*efficiency
 	local cache={}
 	return function(miner)
 		local count=prepared and (miner and counts[miner] or 0) or -1
@@ -468,13 +458,7 @@ end
 
 function beacons.module_plan(state)
 	local proto=prototypes.entity[state.beacon_choice]
-	local item=prototypes.item[state.beacon_module_choice or "none"]
-	if not item or not beacons.module_allowed(proto,item) then return end
-	local slots=proto.get_inventory_size(defines.inventory.beacon_modules,state.beacon_quality_choice or "normal") or 0
-	if slots==0 then return end
-	local plan={}
-	for slot=0,slots-1 do plan[#plan+1]={inventory=defines.inventory.beacon_modules,stack=slot} end
-	return {{id={name=item.name,quality=state.beacon_module_quality_choice or "normal"},items={in_inventory=plan}}}
+	return modules.plan(state,proto,state.beacon_quality_choice)
 end
 
 return beacons

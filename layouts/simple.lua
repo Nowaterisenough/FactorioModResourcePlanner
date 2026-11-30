@@ -1,3 +1,4 @@
+local modules = require("mpp.module_slots")
 local ore_filter = require("mpp.ore_filter")
 local common = require("layouts.common")
 local base = require("layouts.base")
@@ -1843,7 +1844,7 @@ function layout:placement_miners(state)
 	local create_entity = builder.create_entity_builder(state)
 	local M = state.miner
 
-	local module_inv_size = common.get_mining_drill_module_count(state)
+	local plan = modules.plan(state, prototypes.entity[state.miner_choice], state.miner_quality_choice)
 	local grid = state.grid
 
 	for i, miner in ipairs(state.best_attempt.miners) do
@@ -1860,21 +1861,7 @@ function layout:placement_miners(state)
 			direction = mpp_util.clamped_rotation(state._capacity_rows and miner.direction or defines.direction[direction], M.rotation_bump),
 		}
 
-		if ghost and state.module_choice ~= "none" and module_inv_size > 0 then
-			local item_plan = {}
-			for j = 1, module_inv_size do
-				item_plan[j] = {
-					inventory=defines.inventory.mining_drill_modules,
-					stack=j-1,
-				}
-			end
-			ghost.insert_plan = {
-				{
-					id={name=state.module_choice, quality=state.module_quality_choice},
-					items={in_inventory=item_plan},
-				}
-			}
-		end
+		if ghost and plan then ghost.insert_plan = plan end
 	end
 
 	return "placement_pipes"

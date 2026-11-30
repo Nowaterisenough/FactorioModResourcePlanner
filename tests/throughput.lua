@@ -21,7 +21,7 @@ end
 local function fixture()
 	local drill={mining_speed=0.5,uses_force_mining_productivity_bonus=true,
 		get_inventory_size=function(inv,quality) assert(inv==defines.inventory.mining_drill_modules); return quality=="legendary" and 5 or 3 end}
-	prototypes={entity={drill=drill,ore={mineable_properties={mining_time=1,products={{type="item",amount=1}}}}},item={}}
+	prototypes={entity={drill=drill,ore={mineable_properties={mining_time=1,products={{type="item",amount=1}}}}},item={},quality={normal={},legendary={}}}
 	return {miner_choice="drill",miner_quality_choice="normal",module_choice="none",resource_counts={{name="ore"}},
 		miner={module_inventory_size=3,drops_full_belt_stacks=false},player={force={mining_drill_productivity_bonus=0,belt_stack_size_bonus=3}},surface={}}
 end
@@ -36,11 +36,11 @@ state.miner_quality_choice="legendary"
 equal(common.get_mining_drill_production_from_state(state),0.5,"drill quality conserves ore without increasing speed")
 state.module_choice="module"
 state.module_quality_choice="legendary"
-prototypes.item.module={get_module_effects=function(quality) assert(quality=="legendary"); return {speed=1.25,productivity=0.1} end}
+prototypes.item.module={name="module",type="module",get_module_effects=function(quality) assert(quality=="legendary"); return {speed=1.25,productivity=0.1} end}
 equal(common.get_mining_drill_production_from_state(state),5.4375,"native module quality and actual slot count")
 state=fixture()
 state.module_choice="module"
-prototypes.item.module={get_module_effects=function() return {speed=-0.5,productivity=0.1} end}
+prototypes.item.module={name="module",type="module",get_module_effects=function() return {speed=-0.5,productivity=0.1} end}
 equal(common.get_mining_drill_production_from_state(state),0.13,"speed reduction floor")
 state=fixture()
 prototypes.entity.drill.effect_receiver={base_effect={speed=0.2,productivity=0.5},uses_surface_effects=true,
@@ -89,7 +89,7 @@ end
 state=fixture()
 state.module_choice="speed"
 local reads=0
-prototypes.item.speed={get_module_effects=function() reads=reads+1;return {speed=0.5} end}
+prototypes.item.speed={name="speed",type="module",get_module_effects=function() reads=reads+1;return {speed=0.5} end}
 local production=common.mining_production_calculator(state)
 for i=1,100 do equal(production({}),1.25,"bulk production") end
 assert(reads==1,"bulk production repeats prototype effects reads")

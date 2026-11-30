@@ -1,3 +1,4 @@
+local modules = require("mpp.module_slots")
 local belt_capacity = require("mpp.belt_capacity")
 
 local staggered = require("mpp.staggered_big_drills")
@@ -590,7 +591,7 @@ function layout:placement_miners(state)
 
 	local M = state.miner
 	local grid = state.grid
-	local module_inv_size = common.get_mining_drill_module_count(state)
+	local plan = modules.plan(state, prototypes.entity[state.miner_choice], state.miner_quality_choice)
 
 	for _, miner in ipairs(state.best_attempt.miners) do
 		
@@ -604,21 +605,7 @@ function layout:placement_miners(state)
 			mirror = miner.mirror,
 		}
 
-		if ghost and state.module_choice ~= "none" then
-			local item_plan = {}
-			for j = 1, module_inv_size do
-				item_plan[j] = {
-					inventory=defines.inventory.mining_drill_modules,
-					stack=j-1,
-				}
-			end
-			ghost.insert_plan = {
-				{
-					id={name=state.module_choice, quality=state.module_quality_choice},
-					items={in_inventory=item_plan},
-				}
-			}
-		end
+		if ghost and plan then ghost.insert_plan = plan end
 	end
 
 	return "placement_belts"

@@ -1,3 +1,4 @@
+local modules = require("mpp.module_slots")
 local mpp_util = require("mpp.mpp_util")
 local render_util = require("mpp.render_util")
 local belt_planner = require("mpp.belt_planner")
@@ -594,13 +595,6 @@ function common.draw_belt_total(state, pos_x, pos_y, speed, capped1, capped2, un
 end
 
 ---@param state State
----@return number
-function common.get_mining_drill_module_count(state)
-	return prototypes.entity[state.miner_choice].get_inventory_size(
-		defines.inventory.mining_drill_modules, state.miner_quality_choice or "normal") or 0
-end
-
----@param state State
 ---@param resource_name string?
 ---@return fun(miner: MinerPlacement?): number Items/sec at full power for this planning phase
 -- Keep the closure local to a bulk calculation; Factorio storage must remain serializable.
@@ -617,11 +611,10 @@ function common.mining_production_calculator(state, resource_name)
 		speed = speed + (effect.speed or 0)
 		productivity = productivity + (effect.productivity or 0)
 	end
-	if state.module_choice and state.module_choice ~= "none" and (not receiver or receiver.uses_module_effects) then
-		local effects = prototypes.item[state.module_choice].get_module_effects(state.module_quality_choice or "normal")
-		local count = common.get_mining_drill_module_count(state)
-		speed = speed + (effects.speed or 0) * count
-		productivity = productivity + (effects.productivity or 0) * count
+	if not receiver or receiver.uses_module_effects then
+		local effects = modules.effects(state, drill, state.miner_quality_choice)
+		speed = speed + effects.speed
+		productivity = productivity + effects.productivity
 	end
 	local resource = prototypes.entity[resource_name or state.ore_filtering_selected or state.resource_counts[1].name].mineable_properties
 	local base_yield,extra_yield = 0,0
