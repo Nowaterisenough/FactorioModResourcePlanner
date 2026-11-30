@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 21 -- Three-column big-drill collectors.
+local geometry_revision = 23 -- Lane-preserving 2-to-1 merges at big-drill exits.
 
 local hazard_names
 
@@ -146,7 +146,7 @@ function cache.capture(state)
 	local planned={}
 	for _,list in ipairs{state.builder_miners or {},state.builder_pipes or {},state.builder_belts or {},
 		state.builder_power_poles or {},state.builder_lamps or {},state.builder_beacons or {},state.builder_all or {},
-		state._ore_filter_reserved or {}} do
+		state._outlet_reserved or state._ore_filter_reserved or {}} do
 		for _,spec in ipairs(list) do
 			planned[#planned+1]={name=spec.name,grid_x=spec.grid_x,grid_y=spec.grid_y,direction=spec.direction}
 		end

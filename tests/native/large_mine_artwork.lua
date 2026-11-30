@@ -150,7 +150,7 @@ local function large_materialize()
   assert(large_surface.can_place_entity{name=spec.inner_name,position=spec.position,direction=spec.direction,force=large_player.force},
    "native collision: "..helpers.table_to_json(spec))
   local e=large_surface.create_entity{name=spec.inner_name,position=spec.position,direction=spec.direction,
-   quality=spec.quality,type=spec.type,force=large_player.force}
+   quality=spec.quality,type=spec.type,mirror=spec.mirror,force=large_player.force}
   assert(e,"native creation failed: "..helpers.table_to_json(spec))
   if spec.input_priority then e.splitter_input_priority=spec.input_priority end
   if spec.output_priority then e.splitter_output_priority=spec.output_priority end
@@ -443,7 +443,7 @@ local function large_audit()
    local p=mpp_util.revert_world(coords.gx,coords.gy,large_mine_state.direction_choice,belt.x_start,belt.y,coords.tw,coords.th)
    local e=assert(belts[large_key{x=p[1],y=p[2]}],"missing internal output flow probe")
    assert(e.type=="transport-belt","flow probe must be a surface belt")
-   large_flow[#large_flow+1]={entity=e,row=belt.capacity_row,dual=belt.throughput1>0 and belt.throughput2>0,counts={0,0}}
+   large_flow[#large_flow+1]={entity=e,row=belt.capacity_row,dual=belt.merged_throughput1>0 and belt.merged_throughput2>0,counts={0,0}}
   end end
  end
  -- Keep power running, but remove the distant fixture supply wire from photographs.

@@ -132,6 +132,74 @@ for _,name in ipairs{"simple","compact","sparse","super_compact"} do
 	check(source.is_output,name.." ignores zero minimum")
 end
 
+-- Exercise the real layout entry point, including the inlet/outlet metadata
+-- the external router consumes. The ore contour is recessed by 20 tiles here.
+do
+	local super = require("layouts.super_compact")
+	local load = require("mpp.belt_load")
+	prototypes.entity["turbo-transport-belt"] = {type="transport-belt",belt_speed=.125}
+	prototypes.entity["turbo-splitter"] = {name="turbo-splitter",type="splitter",belt_speed=.125,tile_width=2,tile_height=1}
+	local function plan(rates, lower, upper, enabled)
+		local grid = setmetatable({},require("mpp.grid_mt"))
+		for y=-4,9 do
+			grid[y]={}
+			for x=-5,40 do grid[y][x]={} end
+		end
+		local s={best_attempt={sx=0,sy=1},belt_merge_choice=enabled,belt_load_min_choice=lower,belt_load_max_choice=upper,
+			grid=grid,_staggered_big_drills=true,miner={size=5},belt={speed=30},belts={},
+			belt_choice="turbo-transport-belt",belt_quality_choice="legendary"}
+		for i,r in ipairs(rates) do
+			s.belts[i]={has_drills=true,is_output=true,x_start=-2,x_entry=20,x1=22,x2=35,y=i-1,
+				throughput1=r[1],throughput2=r[2],merged_throughput1=r[1],merged_throughput2=r[2]}
+		end
+		super:prepare_belt_layout(s)
+		local splits, outputs, occupied = 0,0,{}
+		for _,e in ipairs(s.builder_belts) do
+			if e.name=="turbo-splitter" then
+				splits=splits+1
+				check(e.grid_x>=12 and e.grid_x<=19 and e.quality=="legendary","splitter left the drill group's lip or lost its tier")
+			end
+			for y=math.floor(e.grid_y),math.ceil(e.grid_y) do
+				local k=e.grid_x..","..y
+				check(not occupied[k] and grid[y][e.grid_x].built_thing=="belt","outlet overlaps a neighbour or leaves a splitter tile unreserved")
+				occupied[k]=e
+			end
+		end
+		for _,belt in ipairs(s.belts) do if belt.is_output then
+			outputs=outputs+1
+			check(occupied[belt.x_start..","..belt.y].direction==12,"advertised outlet is disconnected")
+		end end
+		for _,port in ipairs(s._outlet_reserved or {}) do
+			check(not occupied[port.grid_x..","..port.grid_y],"unused splitter output feeds another belt")
+		end
+		return splits,outputs,s.belts,occupied
+	end
+	local splits,outputs,belts,cells=plan({{.4,.15},{.5,.25}},.8,1,true)
+	check(splits==1 and outputs==1,"two underloaded double-sided collectors need one splitter")
+	local junction=cells["18,0"]
+	check(junction==cells["18,1"] and junction.name=="turbo-splitter" and cells["17,0"].direction==12 and not cells["17,1"],
+		"double-sided inputs must feed a single straight output port")
+	equal(belts[1].merged_throughput1,.9,"straight merger redistributed the first lane")
+	equal(belts[1].merged_throughput2,.4,"straight merger redistributed the second lane")
+	splits,outputs=plan({{.7,.15},{.5,.15}},.8,1,true)
+	check(splits==0 and outputs==2,"double-sided collectors merged past one lane's upper threshold")
+	splits,outputs,belts=plan({{.5,0},{.5,0},{0,1}},.8,1,true)
+	check(splits==2 and outputs==1,"three partially loaded collectors did not merge at the inclusive upper threshold")
+	equal(belts[1].merged_throughput1,1,"merged first lane lost ore")
+	equal(belts[1].merged_throughput2,1,"merged second lane lost ore")
+	splits,outputs=plan({{.7,0},{0,.7},{.7,0}},.5,.6,true)
+	check(splits==3 and outputs==3,"three one-sided exits cannot share one belt within the upper threshold")
+	splits,outputs=plan({{.4,0},{.4,0}},.2,1,true)
+	check(splits==0 and outputs==2,"merge at the exact lower threshold")
+	for _,options in ipairs{{0,true},{.8,false}} do
+		splits,outputs=plan({{.25,0},{0,.25}},options[1],1,options[2])
+		check(splits==0 and outputs==2,"disabled merging changed the physical outlets")
+	end
+	splits,outputs,belts=plan({{1.5,0}},.8,1,true)
+	check(splits==1 and outputs==1,"isolated one-sided collector missed its splitter")
+	equal(load.loss_percent(belts,1),100/3,"balancing hid a bottleneck upstream of the splitter")
+end
+
 -- Reverse-flow merging must start with an east-facing input when its first
 -- receiving tile is followed immediately by a pole/miner tunnel.
 do

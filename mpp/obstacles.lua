@@ -324,7 +324,7 @@ function obstacles.route_belts(state, specs)
  end
  for _,spec in ipairs(specs or {}) do
   local kind=prototypes.entity[spec.name].type
-  occupied[key(spec.grid_x,spec.grid_y)]=spec
+  for y=floor(spec.grid_y),math.ceil(spec.grid_y) do occupied[key(spec.grid_x,y)]=spec end
   if kind=="transport-belt" or kind=="underground-belt" then by_position[key(spec.grid_x,spec.grid_y)]=spec end
   work[#work+1]=spec
  end

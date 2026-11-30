@@ -534,7 +534,8 @@ function common.draw_belt_stats(state, belt, belt_speed, speed1, speed2, stagger
 		target=l2w(x1-2, y1+.6), scale=1.6,
 		text=production_text(ratio2)
 	}
-	local total_ratio = min(capacity_mult, ratio1) + min(capacity_mult, ratio2)
+	local delivered1, delivered2 = belt_load.delivered_rates(belt, capacity_mult, ratio1, ratio2)
+	local total_ratio = delivered1 + delivered2
 	local total_color = c1
 	if ratio1 > capacity_mult or ratio2 > capacity_mult then
 		total_color = c3
@@ -1145,8 +1146,9 @@ function common.display_lane_filling(state)
 		local speed1, speed2 = belt.merged_throughput1, belt.merged_throughput2
 		output_count = output_count + 1
 
-		throughput_capped1 = throughput_capped1 + math.min(capacity_mult, speed1)
-		throughput_capped2 = throughput_capped2 + math.min(capacity_mult, speed2)
+		local delivered1, delivered2 = belt_load.delivered_rates(belt, capacity_mult, speed1, speed2)
+		throughput_capped1 = throughput_capped1 + delivered1
+		throughput_capped2 = throughput_capped2 + delivered2
 		throughput_total1 = throughput_total1 + speed1
 		throughput_total2 = throughput_total2 + speed2
 
@@ -1194,9 +1196,11 @@ function common.commit_built_tiles_to_grid(grid, things, typ)
 	typ = typ or "other"
 	for _, v in pairs(things) do
 		-- Long output corridors may extend beyond the ore convolution grid.
-		local row=grid[v.grid_y]
-		local tile=row and row[v.grid_x]
-		if tile then tile.built_thing=typ end
+		for y=floor(v.grid_y),ceil(v.grid_y) do
+			local row=grid[y]
+			local tile=row and row[v.grid_x]
+			if tile then tile.built_thing=typ end
+		end
 	end
 end
 
@@ -1226,7 +1230,7 @@ function common.create_belt_planner_specification(state)
 		output_count = state.output_station_choice and train_station.output_count(state)
 			or state.output_balance_choice and state.output_belt_count_choice or nil,
 		station_choices = state.output_station_choice and train_station.copy_choices(state) or nil,
-		ore_filter_reserved = state._ore_filter_reserved,
+		outlet_reserved = state._outlet_reserved or state._ore_filter_reserved,
 		count = 0,
 		ungrouped = true,
 		_renderables = {},
@@ -1298,7 +1302,7 @@ function common.prepare_belt_connection(state)
 	connection.planned = {}
 	for _, list in pairs{state.builder_miners or {}, state.builder_pipes or {}, state.builder_belts or {},
 		state.builder_power_poles or {}, state.builder_lamps or {}, state.builder_beacons or {}, state.builder_all or {},
-		state._ore_filter_reserved or {}} do
+		state._outlet_reserved or state._ore_filter_reserved or {}} do
 		for _, entity in ipairs(list) do connection.planned[#connection.planned+1] = entity end
 	end
 	local ok, entities, diagnostic = belt_planner.plan(connection)

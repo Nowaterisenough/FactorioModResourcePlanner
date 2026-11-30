@@ -4,7 +4,7 @@
 
 Plan mining patches and oil outposts in Factorio. Select resources, inspect a robot-safe ground preview, adjust the configuration, then apply the construction plan.
 
-With big mining drills, **Super-compact** repeats three touching columns offset by zero, one and two tiles. Turbo underground belts span the two intervening drills. Each six-tile row feeds up to three parallel outlets.
+With big mining drills, **Super-compact** repeats three touching columns offset by zero, one and two tiles. Turbo underground belts span the two intervening drills. Each six-tile row feeds up to three parallel outlets. With **Auto merge / split** enabled, two underloaded collectors carrying ore on both lanes can share one splitter at the drills. Only one output port is connected. Each lane keeps its incoming ore and must fit the configured maximum. Underloaded single-sided exits feed both sides of the outgoing belt.
 
 ## Features
 

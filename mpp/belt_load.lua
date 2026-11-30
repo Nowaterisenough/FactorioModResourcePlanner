@@ -33,13 +33,20 @@ function load.required_outputs(belts,lane_limit)
 	return math.ceil(math.max(first,second)/lane_limit-1e-8)
 end
 
+-- Saved plans before straight outlet merges stored a single balanced delivery rate.
+function load.delivered_rates(belt, lane_capacity, first, second)
+	return math.min(belt.delivered_throughput1 or belt.delivered_lane_rate or first, lane_capacity),
+		math.min(belt.delivered_throughput2 or belt.delivered_lane_rate or second, lane_capacity)
+end
+
 function load.loss_percent(belts,lane_capacity,count)
 	local total,first,second=0,0,0
 	for _,belt in ipairs(belts or {}) do if belt.is_output then
 		local a,b=belt.merged_throughput1 or 0,belt.merged_throughput2 or 0
 		total=total+a+b
-		first=first+math.min(a,lane_capacity)
-		second=second+math.min(b,lane_capacity)
+		local delivered1,delivered2=load.delivered_rates(belt,lane_capacity,a,b)
+		first=first+delivered1
+		second=second+delivered2
 	end end
 	if count then
 		first=math.min(first,count*lane_capacity)

@@ -35,6 +35,7 @@ end
 function capacity.overloaded(state)
 	local limit=capacity.limit(state)/state.belt.speed
 	for _,belt in ipairs(state.belts) do
+		if (belt.delivered_throughput1 or belt.delivered_lane_rate) and math.max(belt.throughput1,belt.throughput2)>limit+1e-8 then return true end
 		if (belt.merged_throughput1 or 0)>limit+1e-8 or (belt.merged_throughput2 or 0)>limit+1e-8 then return true end
 	end
 	return false

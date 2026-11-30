@@ -43,7 +43,7 @@ function layout:initialize_capacity_layout(state)
 	state.preview_warning=nil
 	for _,field in ipairs{"saved_attempts","best_attempt","_preview_issues",
 		"_beacons_prepared","_beacon_counts","_beacon_merges","_beacon_planning","power_grid","_capacity_checked",
-		"builder_belt_connections","balanced_output_count","fill_tiles","fill_tile_progress","_underground_fill"} do state[field]=nil end
+		"builder_belt_connections","balanced_output_count","fill_tiles","fill_tile_progress","_underground_fill","_outlet_reserved"} do state[field]=nil end
 	state.builder_beacons={}
 	self:initialize(state)
 	state._beacon_rows=beacons.enabled(state) and true or nil

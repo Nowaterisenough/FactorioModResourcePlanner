@@ -33,21 +33,6 @@ function ore_filter.select(state)
 	return true
 end
 
-local function splitter_for(belt_name)
-	local belt = prototypes.entity[belt_name]
-	local preferred = prototypes.entity[(belt_name:gsub("transport%-belt", "splitter"))]
-	local function matches(proto)
-		return proto and proto.type == "splitter" and proto.belt_speed == belt.belt_speed
-			and proto.tile_width == 2 and proto.tile_height == 1
-	end
-	if matches(preferred) then return preferred.name end
-	local name
-	for _, proto in pairs(prototypes.entity) do
-		if matches(proto) and (not name or proto.name < name) then name = proto.name end
-	end
-	return name
-end
-
 function ore_filter.prepare(state)
 	if not state.ore_filter_item or not state.ore_filter_with_splitters or state._beacon_logistics
 		or state._ore_filters_prepared then return true end
@@ -57,7 +42,7 @@ function ore_filter.prepare(state)
 	end
 	-- Logistics layouts retain the strict drill-area exclusion instead of belt filters.
 	if #outputs == 0 then return true end
-	local splitter = splitter_for(state.belt_choice)
+	local splitter = util.splitter_for(state.belt_choice)
 	if not splitter then return false, {"mpp.ore_filter_equipment"} end
 	table.sort(outputs, function(a,b) return a.y < b.y end)
 	local planned = {}
@@ -67,7 +52,7 @@ function ore_filter.prepare(state)
 		return obstacles.entity_box(spec.name,{x=p[1],y=p[2]},util.bp_direction[state.direction_choice][spec.direction or defines.direction.north])
 	end
 	for _, list in ipairs{state.builder_miners or {},state.builder_pipes or {},state.builder_belts or {},
-		state.builder_power_poles or {},state.builder_lamps or {},state.builder_beacons or {},state.builder_all or {}} do
+		state.builder_power_poles or {},state.builder_lamps or {},state.builder_beacons or {},state.builder_all or {},state._outlet_reserved or {}} do
 		for _, spec in ipairs(list) do
 			local proto = prototypes.entity[spec.name]
 			if proto then
@@ -117,7 +102,8 @@ function ore_filter.prepare(state)
 		for _, spec in ipairs(reserved) do state.grid:build_thing_simple(spec.grid_x,spec.grid_y,"ore-filter-reserved") end
 	end
 	for belt, x in pairs(starts) do belt.x_start = x end
-	state._ore_filter_reserved = reserved
+	state._outlet_reserved = state._outlet_reserved or {}
+	for _,spec in ipairs(reserved) do state._outlet_reserved[#state._outlet_reserved+1] = spec end
 	state._ore_filters_prepared = true
 	return true
 end

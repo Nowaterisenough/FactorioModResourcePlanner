@@ -43,7 +43,7 @@ for _,direction in ipairs{"north","east","south","west"} do
 			s.builder_belts[i]={name="belt",grid_x=0,grid_y=i,direction=12}
 		end
 		check(filter.prepare(s),"dense adjacent outlets failed")
-		check(#s._ore_filter_reserved==count,"unfiltered outlets are unprotected")
+		check(#s._outlet_reserved==count,"unfiltered outlets are unprotected")
 		local filters=0
 		for _,spec in ipairs(s.builder_belts) do if spec.filter then
 			filters=filters+1

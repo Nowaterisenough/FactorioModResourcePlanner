@@ -1,6 +1,7 @@
 local modules = require("mpp.module_slots")
 local belt_capacity = require("mpp.belt_capacity")
 
+local outlets = require("mpp.super_compact_outlets")
 local staggered = require("mpp.staggered_big_drills")
 local common = require("layouts.common")
 local simple = require("layouts.simple")
@@ -46,6 +47,10 @@ function layout:validate(state)
 	local reach=miner.size+3
 	if miner.size==5 and (belt.underground_reach or 0)<reach then
 		return nil,{"mpp.super_compact_underground",reach}
+	end
+	if miner.size==5 and self.name=="super_compact" and state.belt_merge_choice and belt_capacity.ratios(state)>0
+		and not mpp_util.splitter_for(state.belt_choice) then
+		return nil,{"mpp.output_balance_equipment"}
 	end
 	if miner.size==5 and state.pole_choice~="none" then
 		local pole=mpp_util.pole_struct(state.pole_choice,state.pole_quality_choice)
@@ -184,6 +189,10 @@ function layout:_calculate_belt_throughput(state, belt, direction, production)
 				sum1(drill)
 			elseif drill.direction == SOUTH then
 				sum2(drill)
+			elseif state.miner.size == 5 and direction == EAST and drill.direction == EAST then
+				-- An inline big drill drops on the same lane as a south-facing drill.
+				-- Mirroring the drill switches its drop to the other lane.
+				if drill.mirror then sum1(drill) else sum2(drill) end
 			elseif direction == EAST and  (drill.direction == EAST or drill.direction == WEST) and drill.mirror then
 				sum2(drill)
 			elseif direction == EAST and  (drill.direction == EAST or drill.direction == WEST) then
@@ -534,16 +543,18 @@ end
 ---@param self SuperCompactLayout
 ---@param state SuperCompactState
 function layout:prepare_belt_layout(state)
-	if state._staggered_big_drills then staggered.belts(state);return "expensive_deconstruct" end
 	local belts = state.belts
 	local belt_count = #belts
 	for _, belt in pairs(belts) do
-		belt.x_start = belt.x_start + state.belt_start_adjust
+		belt.x_start = belt.x_start + (state.belt_start_adjust or 0)
 	end
 	
-	local belt_env, builder_belts, deconstruct_spec = common.create_belt_building_environment(state)
+	local belt_env, builder_belts = common.create_belt_building_environment(state)
 	
-	if state.belt_merge_choice and belt_count > 1 then
+	local big_outlets = self.name == "super_compact" and state.miner.size == 5
+	if big_outlets and state.belt_merge_choice and belt_capacity.ratios(state) > 0 then
+		outlets.build(state, belt_env, mpp_util.splitter_for(state.belt_choice))
+	elseif not big_outlets and state.belt_merge_choice and belt_count > 1 then
 		for i = 1, belt_count - 1 do
 			self:_apply_belt_merge_strategy(state, belts[i],  belts[i+1], SOUTH)
 		end

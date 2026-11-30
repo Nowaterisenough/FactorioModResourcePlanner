@@ -588,6 +588,21 @@ function mpp_util.belt_struct(belt_name)
 	return belt
 end
 
+function mpp_util.splitter_for(belt_name)
+	local belt = prototypes.entity[belt_name]
+	local preferred = prototypes.entity[(belt_name:gsub("transport%-belt", "splitter"))]
+	local function matches(proto)
+		return proto and proto.type == "splitter" and proto.belt_speed == belt.belt_speed
+			and proto.tile_width == 2 and proto.tile_height == 1
+	end
+	if matches(preferred) then return preferred.name end
+	local name
+	for _, proto in pairs(prototypes.entity) do
+		if matches(proto) and (not name or proto.name < name) then name = proto.name end
+	end
+	return name
+end
+
 ---@class InserterStruct : EntityStruct
 ---@field pickup_rotated table<defines.direction, Vector>
 ---@field drop_rotated table<defines.direction, Vector>

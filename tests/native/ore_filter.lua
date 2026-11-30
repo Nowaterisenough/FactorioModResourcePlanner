@@ -68,7 +68,7 @@ local function filter_start()
    c.direction_choice=direction;c.belt_choice=belt;c.layout_choice="compact"
    local state=filter_plan(p,surface,resources)
    local spec=filter_common.create_belt_planner_specification(state)
-   assert(spec.ore_filter_reserved and #spec.ore_filter_reserved==spec.count,"saved output lost waste keepout")
+   assert(spec.outlet_reserved and #spec.outlet_reserved==spec.count,"saved output lost waste keepout")
    local pos=filter_util.revert_world(state.coords.gx,state.coords.gy,direction,-90,15,state.coords.tw,state.coords.th)
    local target={position={x=pos[1],y=pos[2]},direction=filter_util.bp_direction[direction][defines.direction.west]}
    state=filter_plan(p,surface,resources,target)

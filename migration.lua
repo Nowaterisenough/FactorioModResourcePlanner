@@ -26,7 +26,7 @@ local function valid_plan(state)
 	end
 	for _,r in ipairs(state.resources or {}) do if not r.valid then return false end end
 	if state.cache and not valid_blueprint(state.cache) then return false end
-	for _,spec in ipairs(state.ore_filter_reserved or state._ore_filter_reserved or {}) do
+	for _,spec in ipairs(state.outlet_reserved or state._outlet_reserved or state.ore_filter_reserved or state._ore_filter_reserved or {}) do
 		if missing("entity",spec.name) then return false end
 	end
 	if state.belt and missing("entity",state.belt.related_underground_belt) then return false end

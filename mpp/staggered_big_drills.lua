@@ -5,7 +5,7 @@ local N, S = defines.direction.north, defines.direction.south
 local size, pitch = 5, 6
 
 -- Three touching drill columns descend by one tile each. Their one-tile gaps
--- carry three independent belts, which tunnel under the other two columns.
+-- carry three parallel belts, which tunnel under the other two columns.
 function staggered.attempt(layout, state, offset)
 	local sx, sy = offset[1], offset[2]
 	local miner, coords = state.miner, state.coords
@@ -98,15 +98,6 @@ function staggered.power(state)
 			end
 		end
 	end
-end
-
-function staggered.belts(state)
-	local env,specs=common.create_belt_building_environment(state)
-	for _,belt in ipairs(state.belts) do
-		env.make_interleaved_output_belt(belt)
-	end
-	state.builder_belts=specs
-	common.commit_built_tiles_to_grid(state.grid,specs,"belt")
 end
 
 return staggered
