@@ -505,6 +505,108 @@ local function straight_segments(points, allowed)
  return route
 end
 
+-- Move across the rows in one straight run, as close to the mouth as
+-- possible. With matching headings this needs two corners; a perpendicular
+-- outlet needs only the corner that starts the transverse run.
+local function single_shift_path(start, finish, dir, free)
+	if finish.x>start.x then return end
+	if dir~=WEST then
+		if (finish.y-start.y)*util.direction_coord[dir].y<0 then return end
+		return straight_segments({start,{x=finish.x,y=start.y},finish},free)
+	end
+	if start.y==finish.y then return straight_segments({start,finish},free) end
+	-- Find the overlap of the clear longitudinal runs at each end. A bend
+	-- column is viable only if its whole transverse segment is free as well.
+	local nearest=start.x
+	for x=finish.x,start.x do
+		if not free(x,finish.y) then nearest=x-1;break end
+	end
+	local step=finish.y>start.y and 1 or -1
+	for x=start.x,finish.x,-1 do
+		if not free(x,start.y) then break end
+		if x<=nearest then
+			local clear=true
+			for y=start.y+step,finish.y-step,step do
+				if not free(x,y) then clear=false;break end
+			end
+			if clear then
+				return straight_segments({start,{x=x,y=start.y},{x=x,y=finish.y},finish},free)
+			end
+		end
+	end
+end
+
+-- A side exit can turn near the drills and move into its final row along the
+-- side of the mine. Keep each of those runs straight. For a given departure,
+-- the clear runs from the source and terminal bound the available crossover.
+local function side_outlet_path(start, finish, dir, free, budget, outer_x, gather_y)
+	local side=util.direction_coord[dir].y
+	local width=(finish.y-start.y)*side
+	if width<=0 then return end
+	local minimum=width
+	for d=width,1,-1 do
+		if not free(finish.x,start.y+d*side) then break end
+		minimum=d
+	end
+	local gather=max(minimum,min(width,(gather_y-start.y)*side))
+	local best, best_area, first_column
+	for x=start.x,outer_x,-1 do
+		-- Allow one belt's width of clearance if it opens a longer run along
+		-- the mine. The rectangle between that run and the terminal row is
+		-- the space this lane frees compared with making the turn downstream.
+		if first_column and x<first_column-1 then break end
+		if not free(x,start.y) then break end
+		local maximum=0
+		for d=1,width do
+			if not free(x,start.y+d*side) then break end
+			maximum=d
+		end
+		if x==finish.x and maximum==width then
+			return straight_segments({start,{x=x,y=start.y},finish},free)
+		end
+		local preferred=min(maximum,gather)
+		-- Prefer crossing by the mine edge. If it is blocked, first try the
+		-- nearer rows, then the remaining rows towards the terminal.
+		for k=0,maximum-minimum do
+			local d=preferred-k
+			if d<minimum then d=preferred+(minimum-d) end
+			local y=start.y+d*side
+			local clear=true
+			for bx=min(x,finish.x),max(x,finish.x) do
+				if not free(bx,y) then clear=false;break end
+			end
+			if clear then
+				local area=(x-finish.x)*min(d,gather)
+				if not best or area>best_area then
+					best={start,{x=x,y=start.y},{x=x,y=y},{x=finish.x,y=y},finish}
+					best_area=area
+				end
+				first_column=first_column or x
+				break
+			end
+			if budget.remaining<=0 or budget.total.remaining<=0 then break end
+		end
+	end
+	-- The three clearance scans above already checked all four runs.
+	if best then return straight_segments(best,function() return true end) end
+end
+
+local function mine_outlet_path(start, finish, dir, allowed, budget, outer_x, gather_y)
+	local function free(x,y)
+		if budget.remaining<=0 or budget.total.remaining<=0 then return false end
+		budget.remaining=budget.remaining-1
+		budget.total.remaining=budget.total.remaining-1
+		return x==start.x and y==start.y or allowed(x,y)
+	end
+	if gather_y then
+		local route=side_outlet_path(start,finish,dir,free,budget,outer_x,gather_y)
+		if route then return route end
+	end
+	local direct=single_shift_path(start,finish,dir,free)
+	if direct or dir==WEST or gather_y then return direct end
+	return side_outlet_path(start,finish,dir,free,budget,outer_x,start.y)
+end
+
 -- Monotone moves retain minimum belt length; vertical-first search postpones outward expansion.
 local function edge_path(start, finish, allowed, key, budget)
 	if finish.x>start.x then return end
@@ -725,10 +827,14 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 	if reverse then
 		for i=1,floor(spec.count/2) do order[i],order[spec.count-i+1]=order[spec.count-i+1],order[i] end
 	end
-	if edge_priority then
+	if edge_priority and dir==WEST then
 		table.sort(order,function(a,b)
-			local da,db=abs(outputs[a].y-sources[a].y),abs(outputs[b].y-sources[b].y)
-			if da~=db then return da<db end
+			local shift_a,shift_b=outputs[a].y-sources[a].y,outputs[b].y-sources[b].y
+			if abs(shift_a)~=abs(shift_b) then return abs(shift_a)<abs(shift_b) end
+			-- Route tied neighbours from the inside out, even when the inner
+			-- outlet is recessed. Otherwise an outer turn can cut off its exit.
+			if shift_a~=shift_b then return shift_a<shift_b end
+			if shift_a>0 then return a>b end
 			return a<b
 		end)
 	end
@@ -843,7 +949,14 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 				route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
 					{x=column,y=row},{x=approach.x,y=row},approach},allowed)
 			end
-			if edge_priority then
+			if edge_priority=="single-shift" then
+				local gather_y
+				if not state.belt_input_targets and spec.count>1 then
+					if dir==NORTH then gather_y=sources[1].y-1
+					elseif dir==SOUTH then gather_y=sources[spec.count].y+1 end
+				end
+				route=mine_outlet_path(start,finish,dir,allowed,budget,min(source_left,finish.x)-spec.count,gather_y)
+			elseif edge_priority then
 				-- Prefer the vertical move while it can reach the outlet; widen only at obstructions.
 				route=edge_path(start,finish,allowed,key,budget)
 			elseif negotiate then
@@ -908,7 +1021,12 @@ end
 local function plan_routes(state,request_budget)
 	-- Share only immutable cells within this synchronous call; lane reservations remain local to each attempt.
 	local context={budget=request_budget or {remaining=131072}}
-	if state.belt_direction==WEST and not state.belt_input_targets then
+	local local_outlets=state.belt_specification[1] and state.belt_specification[1].local_outlet
+	if local_outlets and state.belt_direction~=EAST then
+		local ok,routes=route_bundle(state,false,false,false,nil,context,"single-shift")
+		if ok then return true,routes end
+	end
+	if not local_outlets and state.belt_direction==WEST and not state.belt_input_targets then
 		local compact, routes=route_bundle(state,false,false,false,nil,context,true)
 		if compact then return true,routes end
 	end
@@ -919,6 +1037,11 @@ local function plan_routes(state,request_budget)
 		local reversed, routes, other = route_bundle(state, true, nil, nil, nil, context)
 		if reversed then return true, routes end
 		if #other.routes>#diagnostic.routes then diagnostic=other end
+	end
+	if local_outlets and state.belt_direction==WEST and not state.belt_input_targets then
+		-- Only wind along the contour if the straighter bundle attempts failed.
+		local compact,routes=route_bundle(state,false,false,false,nil,context,true)
+		if compact then return true,routes end
 	end
 	if state.belt_direction==WEST and state.belt_input_targets then
 		local anchor=state.belt_input_targets[1].y

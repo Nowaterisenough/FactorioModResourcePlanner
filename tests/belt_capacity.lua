@@ -139,7 +139,7 @@ do
 	local load = require("mpp.belt_load")
 	prototypes.entity["turbo-transport-belt"] = {type="transport-belt",belt_speed=.125}
 	prototypes.entity["turbo-splitter"] = {name="turbo-splitter",type="splitter",belt_speed=.125,tile_width=2,tile_height=1}
-	local function plan(rates, lower, upper, enabled)
+	local function plan(rates, lower, upper, enabled, prepare)
 		local grid = setmetatable({},require("mpp.grid_mt"))
 		for y=-4,9 do
 			grid[y]={}
@@ -152,12 +152,13 @@ do
 			s.belts[i]={has_drills=true,is_output=true,x_start=-2,x_entry=20,x1=22,x2=35,y=i-1,
 				throughput1=r[1],throughput2=r[2],merged_throughput1=r[1],merged_throughput2=r[2]}
 		end
+		if prepare then prepare(s) end
 		super:prepare_belt_layout(s)
 		local splits, outputs, occupied = 0,0,{}
 		for _,e in ipairs(s.builder_belts) do
 			if e.name=="turbo-splitter" then
 				splits=splits+1
-				check(e.grid_x>=12 and e.grid_x<=19 and e.quality=="legendary","splitter left the drill group's lip or lost its tier")
+				check(e.grid_x>=12 and e.grid_x<=21 and e.quality=="legendary","splitter left the drill group's lip or lost its tier")
 			end
 			for y=math.floor(e.grid_y),math.ceil(e.grid_y) do
 				local k=e.grid_x..","..y
@@ -176,11 +177,33 @@ do
 	end
 	local splits,outputs,belts,cells=plan({{.4,.15},{.5,.25}},.8,1,true)
 	check(splits==1 and outputs==1,"two underloaded double-sided collectors need one splitter")
-	local junction=cells["18,0"]
-	check(junction==cells["18,1"] and junction.name=="turbo-splitter" and cells["17,0"].direction==12 and not cells["17,1"],
+	local junction=cells["21,0"]
+	check(junction==cells["21,1"] and junction.name=="turbo-splitter" and cells["20,0"].direction==12 and not cells["20,1"],
 		"double-sided inputs must feed a single straight output port")
+	check(belts[1].x_start==20 and not cells["19,0"],"merged output still extends to a common alignment")
 	equal(belts[1].merged_throughput1,.9,"straight merger redistributed the first lane")
 	equal(belts[1].merged_throughput2,.4,"straight merger redistributed the second lane")
+	-- A drill protrudes past the two active rows, next to the junction. One
+	-- incoming belt emerges from underground later than the other.
+	splits,outputs,belts,cells=plan({{.4,.15},{.5,.25}},.8,1,true,function(s)
+		s.belt.related_underground_belt="underground"
+		for x=14,18 do s.grid[0][x].built_thing="miner" end
+		for x=19,23 do s.grid[1][x].built_thing="miner" end
+		for x=7,16 do s.grid[-1][x].built_thing="miner" end
+		s.belts[2].x1=25
+	end)
+	check(cells["13,0"].type=="output" and cells["12,0"].name=="turbo-splitter" and cells["12,0"]==cells["12,1"],
+		"neighbouring drill pulled the merger away from the last underground mouth")
+	-- A recessed outer pair can merge before the third collector emerges.
+	-- Its splitter feeds the final splitter along the middle row.
+	local function staggered(s)
+		s.belts[1].x1,s.belts[2].x1,s.belts[3].x1=18,22,22
+		s.belt_planner_choice=true;s.belt_target={}
+	end
+	splits,outputs,belts,cells=plan({{.2,.2},{.2,.2},{.2,.2}},.8,1,true,staggered)
+	check(splits==2 and outputs==1 and cells["21,1"]==cells["21,2"] and cells["21,1"].name=="turbo-splitter"
+		and cells["17,0"]==cells["17,1"] and cells["17,0"].name=="turbo-splitter", "three-way merge missed the recessed collector pair")
+	check(belts[1].x_start==17 and not cells["16,0"], "active splitter port must allow a turn on the next tile")
 	splits,outputs=plan({{.7,.15},{.5,.15}},.8,1,true)
 	check(splits==0 and outputs==2,"double-sided collectors merged past one lane's upper threshold")
 	splits,outputs,belts=plan({{.5,0},{.5,0},{0,1}},.8,1,true)
@@ -192,9 +215,16 @@ do
 	splits,outputs=plan({{.4,0},{.4,0}},.2,1,true)
 	check(splits==0 and outputs==2,"merge at the exact lower threshold")
 	for _,options in ipairs{{0,true},{.8,false}} do
-		splits,outputs=plan({{.25,0},{0,.25}},options[1],1,options[2])
+		splits,outputs,belts,cells=plan({{.25,0},{0,.25}},options[1],1,options[2])
+		check(belts[1].x_start==22 and not cells["21,0"],"independent belt did not stop at the last drill drop")
 		check(splits==0 and outputs==2,"disabled merging changed the physical outlets")
 	end
+	splits,outputs,belts,cells=plan({{1,1}},.8,1,true,function(s)
+		s.belt.related_underground_belt="underground"
+		for x=14,18 do s.grid[0][x].built_thing="miner" end
+	end)
+	check(belts[1].x_start==13 and cells["13,0"].type=="output" and not cells["12,0"],
+		"the first tile after the underground mouth must be available for a turn")
 	splits,outputs,belts=plan({{1.5,0}},.8,1,true)
 	check(splits==1 and outputs==1,"isolated one-sided collector missed its splitter")
 	equal(load.loss_percent(belts,1),100/3,"balancing hid a bottleneck upstream of the splitter")

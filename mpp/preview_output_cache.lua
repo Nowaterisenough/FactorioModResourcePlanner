@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 23 -- Lane-preserving 2-to-1 merges at big-drill exits.
+local geometry_revision = 32 -- Place consecutive outlet splitters on adjacent collector pairs.
 
 local hazard_names
 
@@ -148,11 +148,11 @@ function cache.capture(state)
 		state.builder_power_poles or {},state.builder_lamps or {},state.builder_beacons or {},state.builder_all or {},
 		state._outlet_reserved or state._ore_filter_reserved or {}} do
 		for _,spec in ipairs(list) do
-			planned[#planned+1]={name=spec.name,grid_x=spec.grid_x,grid_y=spec.grid_y,direction=spec.direction}
+			planned[#planned+1]={name=spec.name,grid_x=spec.grid_x,grid_y=spec.grid_y,direction=spec.direction,type=spec.type}
 		end
 	end
 	state._output_basis={geometry_revision=geometry_revision,occupied=occupied,planned=planned,trimmed=trimmed(state,state.belt_target,state),
-		environment=environment,_capacity_rows=state._capacity_rows}
+		environment=environment,_capacity_rows=state._capacity_rows,direct_splitter_outlets=state._direct_splitter_outlets}
 end
 
 function cache.complete(state,draft)
@@ -190,6 +190,7 @@ function cache.resume(data)
 	if not basis or basis.geometry_revision~=geometry_revision or not draft.belt_target then return end
 	local env,source=basis.environment,basis.state
 	if not source.surface.valid or source.surface~=draft.surface or not source.player.valid
+		or (basis.direct_splitter_outlets~=nil and basis.direct_splitter_outlets~=(data.choices.belt_planner_choice==true))
 		or not same_options(env.choices,data.choices)
 		or basis.trimmed~=trimmed({_capacity_rows=basis._capacity_rows,direction_choice=source.direction_choice},draft.belt_target,data.choices)
 		or not resources_match(env.resources) or not equal(env.world,world(source,env.area,env.choices)) then return end

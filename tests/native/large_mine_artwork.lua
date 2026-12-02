@@ -442,7 +442,8 @@ local function large_audit()
   for _,belt in ipairs(large_mine_state.belts) do if belt.is_output then
    local p=mpp_util.revert_world(coords.gx,coords.gy,large_mine_state.direction_choice,belt.x_start,belt.y,coords.tw,coords.th)
    local e=assert(belts[large_key{x=p[1],y=p[2]}],"missing internal output flow probe")
-   assert(e.type=="transport-belt","flow probe must be a surface belt")
+   assert(e.type=="transport-belt" or belt.local_outlet and e.type=="underground-belt" and e.belt_to_ground_type=="output",
+    "flow probe must be a belt at the collector mouth")
    large_flow[#large_flow+1]={entity=e,row=belt.capacity_row,dual=belt.merged_throughput1>0 and belt.merged_throughput2>0,counts={0,0}}
   end end
  end

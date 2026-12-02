@@ -702,10 +702,11 @@ end
 
 ---Belt creation environment
 ---@param state SimpleState
+---@param local_outlets? boolean Layout determines each collector's endpoint after placing junctions.
 ---@return BeltEnvironment
 ---@return GhostSpecification[]
 ---@return DeconstructSpecification[]
-function common.create_belt_building_environment(state)
+function common.create_belt_building_environment(state, local_outlets)
 	local G, M, B = state.grid, state.miner, state.belt
 	local table_insert = table.insert
 
@@ -715,7 +716,7 @@ function common.create_belt_building_environment(state)
 	local underground_choice = B.related_underground_belt
 	local quality_choice = state.belt_quality_choice
 	-- Unmerged ordinary outlets can start at their own drill row instead of the patch-wide alignment.
-	if not state._capacity_rows and state.belt_planner_choice and state.belt_target and not state.belt_merge_choice
+	if not local_outlets and not state._capacity_rows and state.belt_planner_choice and state.belt_target and not state.belt_merge_choice
 		and not state.output_balance_choice and not state.output_station_choice
 		and state.belt_target.direction==mpp_util.bp_direction[state.direction_choice][WEST] then
 		for _,belt in ipairs(belts) do

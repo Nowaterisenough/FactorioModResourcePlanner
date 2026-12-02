@@ -549,12 +549,13 @@ function layout:prepare_belt_layout(state)
 		belt.x_start = belt.x_start + (state.belt_start_adjust or 0)
 	end
 	
-	local belt_env, builder_belts = common.create_belt_building_environment(state)
-	
 	local big_outlets = self.name == "super_compact" and state.miner.size == 5
-	if big_outlets and state.belt_merge_choice and belt_capacity.ratios(state) > 0 then
-		outlets.build(state, belt_env, mpp_util.splitter_for(state.belt_choice))
-	elseif not big_outlets and state.belt_merge_choice and belt_count > 1 then
+	local belt_env, builder_belts = common.create_belt_building_environment(state, big_outlets)
+
+	if big_outlets then
+		local merge = state.belt_merge_choice and belt_capacity.ratios(state) > 0
+		outlets.build(state, belt_env, merge and mpp_util.splitter_for(state.belt_choice))
+	elseif state.belt_merge_choice and belt_count > 1 then
 		for i = 1, belt_count - 1 do
 			self:_apply_belt_merge_strategy(state, belts[i],  belts[i+1], SOUTH)
 		end

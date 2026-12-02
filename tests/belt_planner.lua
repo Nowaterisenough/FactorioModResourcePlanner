@@ -375,6 +375,85 @@ for _,rotation in ipairs{"west","north","east","south"} do
 	cases=cases+1
 end
 
+-- Staggered drill mouths can have an open transverse run just beyond a
+-- protruding drill. Count corners from the incoming heading to the final tile.
+for _,rotation in ipairs{"west","north","east","south"} do
+	local spec=fixture(rotation,3)
+	for i,belt in ipairs(spec) do
+		belt.x_start=({11,6,21})[i];belt.y=(i-1)*10;belt.local_outlet=true
+	end
+	for _,case in ipairs{{W,-20,-8,2},{N,-8,-20,1},{S,-8,32,1}} do
+		local dir,x,y,expected=table.unpack(case)
+		local state=assert(planner.create_state(spec,target(spec,x,y,dir),{}))
+		state.grid={get_tile=function(_,gx,gy)
+			if gx>=6 and gx<=14 and gy>=6 and gy<=9 then return {built_thing="miner"} end
+		end}
+		local ok,route=planner.plan(state);assert(ok,"failed to gather local collectors")
+		verify(state,route)
+		for i,stats in ipairs(route_stats(state,route)) do
+			local entry_turn=stats.first_turn and stats.first_turn.x==spec[i].x_start-1 and 1 or 0
+			if dir==N or dir==S then
+				assert(entry_turn==1,"a side collector runs past its first free turn towards the bundle")
+				assert(stats.turns+entry_turn<=3,"side collector changes rows more than once after leaving the mine")
+			else
+				assert(stats.turns+entry_turn==expected,"forward collector changes rows twice")
+			end
+		end
+		for _,piece in ipairs(route) do
+			assert(not state.grid:get_tile(piece.grid_x,piece.grid_y),"early gathering crosses the adjacent drill")
+		end
+		if dir==W then
+			local turns=route_stats(state,route)
+			assert(turns[1].first_turn.x==10 and turns[2].first_turn.x==5 and turns[3].first_turn.x==4,
+				"a single transverse run should use the nearest clear column")
+		end
+		cases=cases+1
+	end
+end
+
+-- An available underground tier must not bypass occupied ground outside a
+-- collector. Use the first clear bend for both ordinary and fixed ports.
+do
+	prototype("test-fast-belt","transport-belt",1)
+	prototype("test-tunnel","underground-belt",1)
+	local proto=prototypes.entity["test-fast-belt"]
+	proto.belt_speed=.125;proto.related_underground_belt={name="test-tunnel",max_underground_distance=5}
+	for _,rotation in ipairs{"west","north","east","south"} do
+		local spec=fixture(rotation,1)
+		spec.belt_choice="test-fast-belt"
+		spec[1].local_outlet=true;spec[1].y=5;spec[1].x_start=6
+		for _,blocked in ipairs{false,true} do
+			local fixed_port=rotation=="north" or rotation=="east"
+			local state=assert(planner.create_state(spec,target(spec,fixed_port and -10 or -12,13,W),{}))
+			if fixed_port then state.belt_input_targets={{x=-12,y=13}} end
+			if blocked then state.planned={{name=spec.belt_choice,grid_x=5,grid_y=8,direction=W}} end
+			local ok,route=planner.plan(state);assert(ok,"no surface route around the neighbouring belt")
+			verify(state,route)
+			local turns,previous=0,W
+			for _,piece in ipairs(route) do
+				assert(piece.name==spec.belt_choice and not piece.type,"underground crossing after the collector mouth")
+				assert(not blocked or piece.grid_x~=5 or piece.grid_y~=8,"overlapping output belts")
+				if piece.direction~=previous then previous=piece.direction;turns=turns+1 end
+			end
+			assert(turns==2 and route[blocked and 2 or 1].direction==S,"missed the first clear surface turn")
+			cases=cases+1
+		end
+	end
+end
+
+-- A side outlet already aligned with its port should still need just one corner.
+do
+	local spec=fixture("west",3)
+	for i,belt in ipairs(spec) do belt.x_start=4-i;belt.local_outlet=true end
+	local state=assert(planner.create_state(spec,target(spec,0,-8,N),{}))
+	local ok,route=planner.plan(state)
+	assert(ok,"aligned side bundle failed");verify(state,route)
+	for i,stats in ipairs(route_stats(state,route)) do
+		assert(stats.first_turn.x==spec[i].x_start-1 and stats.turns==0,"aligned exit has an unnecessary dogleg")
+	end
+	cases=cases+1
+end
+
 do
 	local function trim(options,pole_x,first_drop)
 		local belt={is_output=true,x_start=0,x_entry=12,x1=first_drop or 14,y=4}
