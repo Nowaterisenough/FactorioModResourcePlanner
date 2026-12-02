@@ -1,3 +1,4 @@
+local outlets = require("mpp.mining_outlets")
 local modules = require("mpp.module_slots")
 local ore_filter = require("mpp.ore_filter")
 local common = require("layouts.common")
@@ -1332,46 +1333,8 @@ function layout:prepare_belt_layout(state)
 
 	local belts = self:_process_mining_drill_lanes(state)
 	state.belts = belts
-	local belt_count = #belts
-	state.belt_count = belt_count
-
-	local belt_env, builder_belts, deconstruct_spec = common.create_belt_building_environment(state)
-	
-	if state.belt_merge_choice and belt_count > 1 then
-		for i = 1, belt_count - 1 do
-			self:_apply_belt_merge_strategy(state, belts[i],  belts[i+1], SOUTH)
-		end
-		
-		for i = belt_count, 2, -1 do
-			self:_apply_belt_merge_strategy(state, belts[i], belts[i-1], NORTH)
-		end
-		
-		for _, belt in ipairs(belts) do
-			if belt.has_drills ~= true or belt.merge_slave then
-				goto continue
-			elseif belt.is_output then
-				belt_env.make_output_belt(belt)
-			elseif belt.merge_strategy == "side-merge" then
-				belt_env.make_side_merge_belt(belt)
-			elseif belt.merge_strategy == "back-merge" then
-				belt_env.make_back_merge_belt(belt)
-			else
-				belt_env.make_output_belt(belt)
-			end
-			belt.merge_target = nil
-			
-			::continue::
-		end
-	else
-		for _, belt in ipairs(belts) do
-			if belt.has_drills then
-				belt_env.make_output_belt(belt)
-			end
-		end
-	end
-	
-	state.builder_belts = builder_belts
-	common.commit_built_tiles_to_grid(G, builder_belts, "belt")
+	state.belt_count = #belts
+	outlets.prepare(state, "surface")
 
 	if (
 		self.do_power_pole_joiners

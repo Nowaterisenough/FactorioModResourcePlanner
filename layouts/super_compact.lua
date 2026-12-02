@@ -1,7 +1,7 @@
 local modules = require("mpp.module_slots")
 local belt_capacity = require("mpp.belt_capacity")
 
-local outlets = require("mpp.super_compact_outlets")
+local outlets = require("mpp.mining_outlets")
 local staggered = require("mpp.staggered_big_drills")
 local common = require("layouts.common")
 local simple = require("layouts.simple")
@@ -544,53 +544,11 @@ end
 ---@param state SuperCompactState
 function layout:prepare_belt_layout(state)
 	local belts = state.belts
-	local belt_count = #belts
 	for _, belt in pairs(belts) do
 		belt.x_start = belt.x_start + (state.belt_start_adjust or 0)
 	end
 	
-	local big_outlets = self.name == "super_compact" and state.miner.size == 5
-	local belt_env, builder_belts = common.create_belt_building_environment(state, big_outlets)
-
-	if big_outlets then
-		local merge = state.belt_merge_choice and belt_capacity.ratios(state) > 0
-		outlets.build(state, belt_env, merge and mpp_util.splitter_for(state.belt_choice))
-	elseif state.belt_merge_choice and belt_count > 1 then
-		for i = 1, belt_count - 1 do
-			self:_apply_belt_merge_strategy(state, belts[i],  belts[i+1], SOUTH)
-		end
-
-		for i = belt_count, 2, -1 do
-			self:_apply_belt_merge_strategy(state, belts[i], belts[i-1], NORTH)
-		end
-
-		for _, belt in ipairs(belts) do
-			if belt.has_drills ~= true or belt.merge_slave then
-				goto continue
-			elseif belt.merge_strategy == "back-merge" then
-				belt_env.make_interleaved_back_merge_belt(belt)
-				-- belt_env.make_interleaved_output_belt(target, target.x2 ~= merge_x)
-			elseif belt.is_output then
-				belt_env.make_interleaved_output_belt(belt)
-			-- elseif belt.merge_strategy == "side-merge" then
-			-- 	belt_env.make_side_merge_belt(belt)
-			else
-				belt_env.make_interleaved_output_belt(belt)
-			end
-			belt.merge_target = nil
-
-			::continue::
-		end
-	else
-		for i, belt in pairs(belts) do
-			if belt.has_drills then
-				belt_env.make_interleaved_output_belt(belt)
-			end
-		end
-	end
-
-	state.builder_belts = builder_belts
-	common.commit_built_tiles_to_grid(state.grid, builder_belts, "belt")
+	outlets.prepare(state, "interleaved")
 	
 	return "expensive_deconstruct"
 end

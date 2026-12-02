@@ -1,3 +1,4 @@
+local outlets = require("mpp.mining_outlets")
 local belt_capacity = require("mpp.belt_capacity")
 local mpp_util = require("mpp.mpp_util")
 local common   = require("layouts.common")
@@ -449,45 +450,7 @@ function layout:prepare_belt_layout(state)
 	end
 	state.belts = belts
 	state.belt_count = #belts
-	local belt_count = #belts
-
-	local belt_env, builder_belts, deconstruct_spec = common.create_belt_building_environment(state)
-	
-	if state.belt_merge_choice and belt_count > 1 then
-		for i = 1, belt_count - 1 do
-			self:_apply_belt_merge_strategy(state, belts[i],  belts[i+1], SOUTH)
-		end
-		
-		for i = belt_count, 2, -1 do
-			self:_apply_belt_merge_strategy(state, belts[i], belts[i-1], NORTH)
-		end
-		
-		for _, belt in ipairs(belts) do
-			if belt.has_drills ~= true or belt.merge_slave then
-				goto continue
-			elseif belt.merge_strategy == "back-merge" then
-				belt_env.make_sparse_back_merge_belt(belt)
-			elseif belt.is_output then
-				belt_env.make_sparse_output_belt(belt, belt.x_start)
-			elseif belt.merge_strategy == "side-merge" then
-				belt_env.make_sparse_side_merge_belt(belt)
-			else
-				belt_env.make_sparse_output_belt(belt, belt.x_start)
-			end
-			belt.merge_target = nil
-			
-			::continue::
-		end
-	else
-		for _, belt in ipairs(belts) do
-			if belt.has_drills then
-				belt_env.make_sparse_output_belt(belt, belt.x_start)
-			end
-		end
-	end
-	
-	state.builder_belts = builder_belts
-	common.commit_built_tiles_to_grid(G, builder_belts, "belt")
+	outlets.prepare(state, "sparse")
 	
 	if (
 		self.do_power_pole_joiners

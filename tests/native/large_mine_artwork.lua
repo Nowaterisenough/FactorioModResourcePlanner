@@ -440,10 +440,9 @@ local function large_audit()
   large_flow={};large_flow_start=game.tick
   local coords=large_mine_state.coords
   for _,belt in ipairs(large_mine_state.belts) do if belt.is_output then
-   local p=mpp_util.revert_world(coords.gx,coords.gy,large_mine_state.direction_choice,belt.x_start,belt.y,coords.tw,coords.th)
-   local e=assert(belts[large_key{x=p[1],y=p[2]}],"missing internal output flow probe")
-   assert(e.type=="transport-belt" or belt.local_outlet and e.type=="underground-belt" and e.belt_to_ground_type=="output",
-    "flow probe must be a belt at the collector mouth")
+   local p=mpp_util.revert_world(coords.gx,coords.gy,large_mine_state.direction_choice,belt.x_start-(belt.local_outlet and 1 or 0),belt.y,coords.tw,coords.th)
+   local e=assert(belts[large_key{x=p[1],y=p[2]}],"missing collector output flow probe")
+   assert(e.type=="transport-belt","flow probe after the collector must be a surface belt")
    large_flow[#large_flow+1]={entity=e,row=belt.capacity_row,dual=belt.merged_throughput1>0 and belt.merged_throughput2>0,counts={0,0}}
   end end
  end
@@ -580,10 +579,10 @@ local function large_step()
      if belt.is_output and belt.y>belt.source_y then
       assert(large_data.choices.belt_merge_choice,"disabled auto belts created a split bus")
       split_buses=split_buses+1
-      if belt.turn_x-belt.x_start>=5 then
+      if belt.turn_x-(belt.collector_mouth or belt.x_start)>=5 then
        local tunneled=false
        for _,spec in ipairs(large_state.builder_belts) do
-        if spec.grid_y==belt.y and spec.grid_x>belt.x_start and spec.grid_x<belt.turn_x and spec.type=="input" then tunneled=true;break end
+        if spec.grid_y==belt.y and spec.grid_x>=(belt.collector_mouth or belt.x_start) and spec.grid_x<belt.turn_x and spec.type=="input" then tunneled=true;break end
        end
        assert(tunneled,"split bus has no underground bypass")
       end
@@ -593,11 +592,11 @@ local function large_step()
     for _,belt in ipairs(large_state.belts) do
      local row=belt.capacity_row
      groups_by_row[row]=(groups_by_row[row] or 0)+1
-     outputs_by_row[row]=(outputs_by_row[row] or 0)+(belt.is_output and 1 or 0)
+     outputs_by_row[row]=(outputs_by_row[row] or 0)+((belt.collector_mouth or belt.is_output) and 1 or 0)
     end
     local dual_rows=0
     for row,count in pairs(groups_by_row) do
-     assert(outputs_by_row[row]==(count>=2 and 2 or 1),"double corridor was collapsed to one outlet")
+     assert(outputs_by_row[row]==(count>=2 and 2 or 1),"a physical collector was lost before the outlet junction")
      if count>=2 then dual_rows=dual_rows+1 end
      if large_state._capacity_paired then
       local lanes=large_state.best_attempt.lane_layout

@@ -1,3 +1,4 @@
+local outlets=require("mpp.mining_outlets")
 local simple=require("layouts.simple")
 local common=require("layouts.common")
 local capacity=require("mpp.belt_capacity")
@@ -43,7 +44,7 @@ function layout:initialize_capacity_layout(state)
 	state.preview_warning=nil
 	for _,field in ipairs{"saved_attempts","best_attempt","_preview_issues",
 		"_beacons_prepared","_beacon_counts","_beacon_merges","_beacon_planning","power_grid","_capacity_checked",
-		"builder_belt_connections","balanced_output_count","fill_tiles","fill_tile_progress","_underground_fill","_outlet_reserved"} do state[field]=nil end
+		"builder_belt_connections","balanced_output_count","fill_tiles","fill_tile_progress","_underground_fill","_outlet_reserved","_direct_splitter_outlets"} do state[field]=nil end
 	state.builder_beacons={}
 	self:initialize(state)
 	state._beacon_rows=beacons.enabled(state) and true or nil
@@ -409,6 +410,13 @@ function layout:prepare_lamp_layout(state)
 	return "expensive_deconstruct"
 end
 
+-- A clear tail is available to the surface outlet router. Start the internal
+-- through tunnels only once the bus encounters equipment or another feeder.
+local function through_start(x1,x2,y,blocked)
+	for x=x1,x2 do if blocked(x,y) then return x-1 end end
+	return x2
+end
+
 function layout:_prepare_edge_belts(state)
 	local env,built=common.create_belt_building_environment(state)
 	local G=state.grid
@@ -422,6 +430,7 @@ function layout:_prepare_edge_belts(state)
 		return tile and tile.built_thing
 	end
 	local function horizontal(x1,x2,y,tunnel)
+		local tunnel_start=tunnel and through_start(x1,x2,y,blocked)
 		local x=x1
 		while x<=x2 do
 			if blocked(x,y) then issue(state,x,y,{"mpp.belt_capacity_route"});return end
@@ -429,7 +438,7 @@ function layout:_prepare_edge_belts(state)
 			-- Tunnel it between the surface turn and outlet, including beneath
 			-- shared poles/lamps. Adjacent tunnels connect on the surface.
 			local right
-			if tunnel and x>x1 and x<x2-2 and state.belt.related_underground_belt then
+			if tunnel_start and x>tunnel_start and x<x2-2 and state.belt.related_underground_belt then
 				right=min(x2-1,x+state.belt.underground_reach)
 				while right>x+1 and (blocked(right,y) or blocked(right+1,y)) do right=right-1 end
 				if right<=x+1 then right=nil end
@@ -464,28 +473,6 @@ function layout:_prepare_edge_belts(state)
 			horizontal(belt.x_start,belt.turn_x,belt.y,state._capacity_tight_big and state.belt_merge_choice)
 		end
 	end
-	-- Pair already-limited groups on opposite sides, leaving each side's capacity independent.
-	local starts={}
-	for _,spec in ipairs(built) do
-		if spec.grid_x==state.belts[1].x_start then starts[spec.grid_y]=spec end
-	end
-	local budget=capacity.output_budget(state)
-	local outputs=#state.belts
-	for i=2,#state.belts,2 do
-		local source,target=state.belts[i],state.belts[i-1]
-		local start=starts[source.y]
-		local auto_merge=not state._capacity_tight_big
-			and (capacity.merge_candidate(state,source) or capacity.merge_candidate(state,target))
-		if not state._capacity_tight_big and start and not start.type and (budget and outputs>budget or auto_merge) then
-			start.direction=N
-			for y=target.y+1,source.y-1 do env.create_belt(source.x_start,y,N) end
-			target.lane2=source.lane1
-			target.throughput2=source.throughput1
-			target.merged_throughput2=source.throughput1
-			source.is_output=false;source.merge_direction=N
-			outputs=outputs-1
-		end
-	end
 	state.builder_belts=built
 	common.commit_built_tiles_to_grid(G,built,"belt")
 	return "prepare_lamp_layout"
@@ -511,11 +498,12 @@ function layout:_prepare_compact_belts(state)
 		if kind then env.create_underground(x,y,direction,kind) else env.create_belt(x,y,direction) end
 	end
 	local function horizontal(x1,x2,y,tunnel)
+		local tunnel_start=tunnel and through_start(x1,x2,y,blocked)
 		local x=x1
 		while x<=x2 and not failed do
 			if blocked(x,y) then failed=true;state._capacity_route_failure={x=x,y=y,reason="occupied",thing=blocked(x,y)};return end
 			local right
-			if tunnel and x>x1 and x<x2-2 and state.belt.related_underground_belt then
+			if tunnel_start and x>tunnel_start and x<x2-2 and state.belt.related_underground_belt then
 				right=min(x2-1,x+state.belt.underground_reach)
 				while right>x+1 and (blocked(right,y) or blocked(right+1,y)) do right=right-1 end
 				if right<=x+1 then right=nil end
@@ -565,6 +553,7 @@ end
 function layout:prepare_belt_layout(state)
 	if state._capacity_paired then
 		paired.belts(state,issue)
+		outlets.finish_capacity(state)
 		state._capacity_original_coverage=nil
 		return "prepare_lamp_layout"
 	end
@@ -585,6 +574,7 @@ function layout:prepare_belt_layout(state)
 			return "initialize_capacity_layout"
 		end
 	end
+	outlets.finish_capacity(state)
 	state._capacity_original_coverage=nil
 	return "prepare_lamp_layout"
 end

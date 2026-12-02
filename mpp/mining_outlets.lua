@@ -1,5 +1,6 @@
 local capacity = require("mpp.belt_capacity")
 local common = require("layouts.common")
+local util = require("mpp.mpp_util")
 local outlets = {}
 local N, S, W = defines.direction.north, defines.direction.south, defines.direction.west
 local min, max = math.min, math.max
@@ -9,10 +10,9 @@ local min, max = math.min, math.max
 local function bands(state)
 	local result, band = {}, nil
 	for _, belt in ipairs(state.belts) do
-		if belt.has_drills then
-			local base = belt.y - (belt.y - state.best_attempt.sy + 1) % 6
-			if not band or (state._staggered_big_drills and band.base ~= base)
-				or (not state._staggered_big_drills and belt.y - band[#band].y > 8) then
+		if belt.is_output then
+			local base = state._staggered_big_drills and belt.y - (belt.y - state.best_attempt.sy + 1) % 6
+			if not band or band.base ~= base then
 				band = {base=base}
 				result[#result+1] = band
 			end
@@ -69,6 +69,7 @@ local function first_obstacle(state, y, start, finish)
 end
 
 local function collector_mouth(state, belt)
+	if belt.collector_mouth then return belt.collector_mouth end
 	local obstacle = first_obstacle(state, belt.y, belt.x_start, belt.x1)
 	return obstacle and obstacle-1 or belt.x1
 end
@@ -81,7 +82,9 @@ local function collector_run(env, belt, x1, x2)
 end
 
 local function feed(env, belt, x)
-	collector_run(env, belt, x+1, belt.x2)
+	if belt.collector_mouth then
+		if x+1 < belt.collector_mouth then env.place_horizontal_belt(x+1,belt.collector_mouth-1,belt.y,W) end
+	else collector_run(env, belt, x+1, belt.x2) end
 end
 
 -- Junctions use relative x and absolute collector rows. Test the same tiles
@@ -285,7 +288,7 @@ local function single_shape(state, belt, top, step_aside, balance)
 		y, x = top, x-1
 	end
 	if balance then
-		if state._staggered_big_drills then
+		if state._staggered_big_drills or belt.collector_mouth then
 			add(shape, x, top+.5)
 			y = belt.throughput1 > 0 and top or top+1
 			local branch = y == top and top+1 or top
@@ -330,13 +333,13 @@ end
 local function unmerged(state, env, belt)
 	belt.local_outlet = true
 	belt.x_start = collector_mouth(state, belt)
-	env.make_interleaved_output_belt(belt)
+	if not belt.collector_mouth then env.make_interleaved_output_belt(belt) end
 end
 
-function outlets.build(state, env, name)
+local function build(state, env, name)
 	if not name then
 		for _, belt in ipairs(state.belts) do
-			if belt.has_drills then unmerged(state, env, belt) end
+			if belt.is_output then unmerged(state, env, belt) end
 		end
 		return
 	end
@@ -359,6 +362,7 @@ function outlets.build(state, env, name)
 				local step_aside = phase == 2 and previous and #previous == 1 and previous[1].y == first.y-1
 					and balance_single(state, previous[1], limit)
 				local balance = balance_single(state, first, limit)
+				if not phase and previous and previous[#previous].y == first.y-1 then top=first.y end
 				if step_aside then
 					turn_x = build_single(state, env, name, first, top+1, true, balance)
 				elseif balance then
@@ -369,6 +373,66 @@ function outlets.build(state, env, name)
 			end
 		end
 	end
+end
+
+local function finish(state,env)
+	local name=state.belt_merge_choice and capacity.ratios(state)>0 and util.splitter_for(state.belt_choice)
+	build(state,env,name)
+	state.builder_belts=env.builder_belts
+	common.commit_built_tiles_to_grid(state.grid,env.builder_belts,"belt")
+	-- Joiner poles and lamps are placed later. Keep the first tile free for
+	-- the external connection even when the player chooses its target later.
+	for _,belt in ipairs(state.belts) do if belt.is_output then
+		local tile=state.grid:get_tile(belt.x_start-1,belt.y)
+		if tile and not tile.built_thing then tile.built_thing="outlet" end
+	end end
+end
+
+-- Preserve the receiving lines (including sparse drill feeders and inline
+-- tunnels) and give the junction builder only the exposed end of each line.
+function outlets.prepare(state, mode)
+	local env,built = common.create_belt_building_environment(state,true)
+	if mode ~= "interleaved" then
+		for _,belt in ipairs(state.belts) do if belt.is_output then
+			belt.x_start = collector_mouth(state,belt)
+			belt.collector_mouth = belt.x_start
+			if mode == "sparse" then env.make_sparse_output_belt(belt)
+			else env.make_output_belt(belt) end
+		end end
+		common.commit_built_tiles_to_grid(state.grid,built,"belt")
+	end
+	finish(state,env)
+end
+
+-- A split row already has native turns, side-loading junctions and paired
+-- tunnels. Trim only its unused westbound tail, stopping at any incoming
+-- branch or required tunnel. Other lanes can pass beneath these collectors.
+function outlets.finish_capacity(state)
+	if state.preview_error or not state.builder_belts then return end
+	local rows,removed={},{}
+	for _,e in ipairs(state.builder_belts) do
+		local row=rows[e.grid_y] or {};rows[e.grid_y]=row;row[e.grid_x]=e
+	end
+	for _,belt in ipairs(state.belts) do if belt.is_output then
+		local y=belt.y
+		local limit=belt.capacity_weave and belt.x1-1 or belt.x1
+		if not belt.capacity_pair and y~=belt.source_y then limit=min(limit,belt.turn_x) end
+		local x=belt.x_start
+		local row=rows[y]
+		while x<limit do
+			local e=row and row[x]
+			local above=rows[y-1] and rows[y-1][x]
+			local below=rows[y+1] and rows[y+1][x]
+			if not e or e.direction~=W or e.type or (above and above.direction==S) or (below and below.direction==N) then break end
+			removed[e]=true
+			state.grid:build_thing_simple(x,y,nil)
+			x=x+1
+		end
+		belt.x_start,belt.collector_mouth=x,x
+	end end
+	local env,built=common.create_belt_building_environment(state,true)
+	for _,e in ipairs(state.builder_belts) do if not removed[e] then built[#built+1]=e end end
+	finish(state,env)
 end
 
 return outlets

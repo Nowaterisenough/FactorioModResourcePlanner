@@ -1,3 +1,4 @@
+local outlets = require("mpp.mining_outlets")
 local belt_capacity = require("mpp.belt_capacity")
 local floor, ceil = math.floor, math.ceil
 local min, max = math.min, math.max
@@ -357,46 +358,7 @@ end
 function layout:prepare_belt_layout(state)
 	local M, C, P, G = state.miner, state.coords, state.pole, state.grid
 
-	local belts = state.belts
-	local belt_count = #belts
-	local belt_env, builder_belts, deconstruct_spec = common.create_belt_building_environment(state)
-
-	if state.belt_merge_choice and belt_count > 1 then
-		for i = 1, belt_count - 1 do
-			self:_apply_belt_merge_strategy(state, belts[i],  belts[i+1], SOUTH)
-		end
-
-		for i = belt_count, 2, -1 do
-			self:_apply_belt_merge_strategy(state, belts[i], belts[i-1], NORTH)
-		end
-
-		for _, belt in ipairs(belts) do
-			if belt.has_drills ~= true or belt.merge_slave then
-				goto continue
-			elseif belt.merge_strategy == "back-merge" then
-				belt_env.make_interleaved_back_merge_belt(belt)
-				-- belt_env.make_interleaved_output_belt(target, target.x2 ~= merge_x)
-			elseif belt.is_output then
-				belt_env.make_interleaved_output_belt(belt, false)
-			-- elseif belt.merge_strategy == "side-merge" then
-			-- 	belt_env.make_side_merge_belt(belt)
-			else
-				belt_env.make_interleaved_output_belt(belt)
-			end
-			belt.merge_target = nil
-
-			::continue::
-		end
-	else
-		for _, belt in ipairs(belts) do
-			if belt.has_drills then
-				belt_env.make_interleaved_output_belt(belt)
-			end
-		end
-	end
-
-	state.builder_belts = builder_belts
-	common.commit_built_tiles_to_grid(G, builder_belts, "belt")
+	outlets.prepare(state, "interleaved")
 	
 	if (
 		self.do_power_pole_joiners

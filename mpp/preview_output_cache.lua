@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 32 -- Place consecutive outlet splitters on adjacent collector pairs.
+local geometry_revision = 33 -- Place consecutive outlet splitters on adjacent collector pairs.
 
 local hazard_names
 

@@ -674,6 +674,9 @@ function common.record_beacon_merge(state,source,target,direction,source_directi
 end
 
 function common.prepare_beacons(state,layout)
+	-- Row beacons were counted after reserving their final positions. The
+	-- junctions already use those rates, including their side-loading losses.
+	if state._beacon_rows and state._beacons_prepared and state.belt_merge_choice then return end
 	if beacons.prepare(state, common.get_mining_drill_production_from_state) then return true end
 	if not beacons.enabled(state) or not state.belt then return end
 	local production=common.mining_production_calculator(state)

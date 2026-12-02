@@ -216,7 +216,11 @@ function paired.belts(state,issue)
   return feeders[y] and feeders[y][x] or tile and tile.built_thing
  end
  local function horizontal(b)
-  local x,last,y=b.x_start,b.x2+1,b.y
+  local last,y=b.x2+1,b.y
+  local mouth=b.capacity_weave and b.x1-1 or b.x1
+  for x=b.x_start,mouth do if blocked(x,y) then mouth=x-1;break end end
+  b.x_start=mouth
+  local x=mouth
   while x<=last and not failed do
    if blocked(x,y) then failed=true;issue(state,x,y,{"mpp.belt_capacity_route"});return end
    local through

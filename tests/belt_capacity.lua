@@ -269,8 +269,8 @@ for count=1,8 do
 	for j,b in ipairs(s.belts) do
 		for _,x in ipairs{b.x1,b.x2} do
 			local y,steps=1,0
-			local target=j%2==0 and j-1 or j
-			while x~=-3 or y~=target do
+			local target=j
+			while x~=s.belts[target].x_start or y~=target do
 				local node=assert(map[x..","..y],"disconnected collection belt")
 				if node.direction==W then x=x-1 elseif node.direction==S then y=y+1 elseif node.direction==N then y=y-1 else error("wrong direction") end
 				steps=steps+1;assert(steps<100,"collection belt cycle")
@@ -322,7 +322,7 @@ for _,blocked in ipairs{false,true} do for _,reach in ipairs{5,7,9} do
   if spec.grid_y==2 and spec.type=="input" then tunnels=tunnels+1 end
   check(not grid[spec.grid_y][spec.grid_x].built_thing or grid[spec.grid_y][spec.grid_x].built_thing=="belt","split bus replaced inline equipment")
  end
- check(tunnels>0 and not map["-3,2"].type and not map["26,2"].type,"split bus lost surface turn/outlet")
+ check((blocked and tunnels>0 or not blocked and tunnels==0) and not map["-3,2"].type and not map["26,2"].type,"split bus lost surface turn/outlet")
  for _,belt in ipairs(s.belts) do for _,drop in ipairs{belt.x1,belt.x2} do
   local x,y,steps=drop,1,0
   while x~=belt.x_start or y~=belt.y do
