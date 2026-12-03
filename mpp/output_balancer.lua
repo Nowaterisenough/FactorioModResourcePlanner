@@ -1,6 +1,7 @@
 local util = require("mpp.mpp_util")
 local obstacles = require("mpp.obstacles")
 local wide = require("mpp.balancer_wide")
+local placement = require("mpp.balancer_placement")
 local balancer = {}
 local N,E,S,W = defines.direction.north,defines.direction.east,defines.direction.south,defines.direction.west
 local cache = {}
@@ -407,10 +408,12 @@ function balancer.plan(state, route)
 	connection.output_balance_choice=false
 	connection.planned={}
 	for _,piece in ipairs(state.planned or {}) do connection.planned[#connection.planned+1]=piece end
-	for _,piece in ipairs(entities) do connection.planned[#connection.planned+1]=piece end
+	local moving={}
+	for _,piece in ipairs(entities) do connection.planned[#connection.planned+1]=piece;moving[piece]=true end
 	for _,point in ipairs(layout.keepout) do
 		local x,y=grid(point.x,point.y)
-		connection.planned[#connection.planned+1]={name=state.belt_choice,grid_x=x,grid_y=y,direction=N}
+		local reserved={name=state.belt_choice,grid_x=x,grid_y=y,direction=N}
+		connection.planned[#connection.planned+1]=reserved;moving[reserved]=true
 	end
 	connection.belt_input_targets={}
 	for i,port in ipairs(layout.inputs) do
@@ -418,6 +421,16 @@ function balancer.plan(state, route)
 		connection.belt_input_targets[i]={x=x,y=y}
 	end
 	local ok,routes,diagnostic=route(connection)
+	if ok then
+		local ports={}
+		for i=0,outputs-1 do
+			local x,y=grid(i,layout.output_y)
+			ports[#ports+1]={x=x,y=y}
+		end
+		local distance
+		routes,distance=placement.at_turn(connection,routes,moving,ports)
+		if distance then issues={} end
+	end
 	local combined={}
 	for _,piece in ipairs(ok and routes or diagnostic and diagnostic.routes or {}) do combined[#combined+1]=piece end
 	for _,piece in ipairs(entities) do combined[#combined+1]=piece end

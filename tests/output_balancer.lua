@@ -217,4 +217,41 @@ for _,limits in ipairs{{24,41,49,1800},{30,47,59,2100},{34,51,63,2200}} do
  assert(right-left+1<=limits[2] and bottom-top+1<=limits[3] and #layout.specs<=limits[4],
   "24-feed station balancer expanded beyond its compact footprint")
 end
-print("Output balancer OK: "..cases.." physical flow shares, tunnel pairing, rotations-ready geometry and configurable outputs")
+
+-- Two lanes finish turning at different distances from a fixed delivery point.
+-- The nearer bend limits the whole splitter. A blocked side pocket can force
+-- it downstream even when both carrying lanes are clear.
+local placement=require("mpp.balancer_placement")
+for _,dir in ipairs{N,E,S,W} do for _,blocked in ipairs{false,true} do
+ local d=util.direction_coord[dir]
+ local function point(lane,row) return {x=20+lane*d.y+row*d.x,y=20-lane*d.x+row*d.y} end
+ local function piece(name,lane,row)
+  local p=point(lane,row)
+  return {name=name,grid_x=p.x,grid_y=p.y,direction=dir}
+ end
+ local splitter=piece("splitter",.5,0)
+ local pocket=piece("transport-belt",2,0)
+ local outputs={point(0,0),point(1,0)}
+ local routes={}
+ for lane=0,1 do for row=(lane==0 and -7 or -10),-1 do
+  routes[#routes+1]=piece("transport-belt",lane,row)
+ end end
+ local obstacle=point(2,-6)
+ local state={coords={gx=1,gy=1,tw=64,th=64},direction_choice="west",belt_direction=dir,
+  belt_specification={},belt_choice="transport-belt",planned={splitter,pocket},belt_input_targets={point(0,-1),point(1,-1)},
+  grid={get_tile=function(_,x,y) if blocked and x==obstacle.x and y==obstacle.y then return {built_thing="drill"} end end}}
+ local result,offset=placement.at_turn(state,routes,{[splitter]=true,[pocket]=true},outputs)
+ assert(offset==(blocked and 5 or 6),"balancer misses first clear row after the last bend")
+ local expected=point(.5,-offset)
+ assert(splitter.grid_x==expected.x and splitter.grid_y==expected.y,"splitter was left at the station")
+ local cells={}
+ for _,p in ipairs(result) do
+  local k=key(p.grid_x,p.grid_y);assert(not cells[k],"relocated balancer has duplicate belts");cells[k]=p
+ end
+ for lane=0,1 do for row=(lane==0 and -7 or -10),0 do
+  local p=point(lane,row);local belt=cells[key(p.x,p.y)]
+  if row==-offset then assert(not belt,"belt overlaps relocated splitter")
+  else assert(belt and belt.direction==dir,"translation broke the path to the original delivery point") end
+ end end
+end end
+print("Output balancer OK: "..cases.." physical flow shares, tunnel pairing, geometry and outlet bend placement")

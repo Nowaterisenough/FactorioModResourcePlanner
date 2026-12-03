@@ -103,6 +103,7 @@ local function build(inputs,wagons,belt_name,per_wagon)
   for y=front+1,p.y do belt(p.x,y) end
   p.y=front
  end
+ local stage={first=#specs+1,first_reserved=#keepout+1,outputs={}}
  do
   -- All local inputs are supplied by the global stage, not just stations
   -- with fewer input belts than wagons. A large station keeps multiple
@@ -134,6 +135,7 @@ local function build(inputs,wagons,belt_name,per_wagon)
     local x,y=rotated(p);inlets[i]={x=x,y=y}
     left=math.min(left,x);top=math.min(top,y)
    end
+   for _,p in ipairs(ports) do stage.outputs[#stage.outputs+1]={x=p.x,y=front} end
    ports={}
    for i,p in ipairs(inlets) do
     local x=left-inputs+i-1
@@ -153,12 +155,15 @@ local function build(inputs,wagons,belt_name,per_wagon)
    for _,p in ipairs(prefix.specs) do add(p.name,p.x+dx,p.y+dy,p.direction,p) end
    for _,p in ipairs(prefix.keepout) do keepout[#keepout+1]={x=p.x+dx,y=p.y+dy} end
    for i,x in ipairs(xs) do for y=bottom+1,bottom+tail do belt(x,y) end end
+   for _,x in ipairs(xs) do stage.outputs[#stage.outputs+1]={x=x,y=bottom+tail} end
+   stage.last=#specs
    connect(xs,xt,levels,bottom+tail,front)
    ports={}
    for _,p in ipairs(prefix.inputs) do ports[#ports+1]={x=p.x+dx,y=p.y+dy} end
   end
  end
- return {specs=specs,keepout=keepout,inputs=ports,output_y=0,channels_per_wagon=per_wagon,shared=true,
+ stage.last=stage.last or #specs
+ return {specs=specs,keepout=keepout,inputs=ports,stage=stage,output_y=0,channels_per_wagon=per_wagon,shared=true,
   source_label=inputs.."_"..(wagons*per_wagon).." global + "..wagons.." x 6-output modules"}
 end
 

@@ -2,6 +2,7 @@ local util = require("mpp.mpp_util")
 local obstacles = require("mpp.obstacles")
 local balancer = require("mpp.output_balancer")
 local bank = require("mpp.station_balancers")
+local placement = require("mpp.balancer_placement")
 local station = {}
 local N,E,S,W = defines.direction.north,defines.direction.east,defines.direction.south,defines.direction.west
 
@@ -126,6 +127,14 @@ function station.geometry(inputs,choices,belt_name,weights)
 	for _,p in ipairs(reference.keepout) do keepout[#keepout+1]={x=bx+p.x,y=by+p.y-reference.output_y} end
 	local ports={}
 	for _,p in ipairs(reference.inputs) do ports[#ports+1]={x=bx+p.x,y=by+p.y-reference.output_y} end
+	local stage=reference.stage or {first=1,last=#reference.specs,first_reserved=1}
+	local stage_outputs={}
+	if reference.stage then
+		for _,p in ipairs(stage.outputs) do stage_outputs[#stage_outputs+1]={x=bx+p.x,y=by+p.y-reference.output_y} end
+	else
+		for i=0,outputs-1 do stage_outputs[#stage_outputs+1]={x=bx+i,y=by} end
+	end
+	local last_reserved=#keepout
 	local loading_inputs={}
 	if through then
 		-- Six parallel feeds per wagon enter from one side. The blue/green
@@ -216,6 +225,7 @@ function station.geometry(inputs,choices,belt_name,weights)
 	local extent=0
 	for _,p in ipairs(specs) do extent=math.max(extent,math.abs(p.x),math.abs(p.y)) end
 	return {specs=specs,inputs=ports,loading_inputs=loading_inputs,keepout=keepout,outputs=outputs,extent=extent,
+		stage=stage,stage_outputs=stage_outputs,last_stage_reserved=last_reserved,
 		locomotives=heads,rear=choices.output_rear_count_choice or 0,wagons=wagons,double=double,through_loading=through,reference=reference.source_label,groups=reference.groups,shared=reference.shared}
 end
 
@@ -266,16 +276,18 @@ function station.plan(state,route)
 		return util.coord_convert[state.direction_choice](x-math.floor(origin[1])-.5,y-math.floor(origin[2])-.5,0,0)
 	end
 	local function world_direction(dir) return util.clamped_rotation(-defines.direction[state.direction_choice]-E,dir) end
-	local entities,issues={},{}
-	for _,piece in ipairs(layout.specs) do
+	local entities,issues,stage_issues,moving={},{},{},{}
+	for i,piece in ipairs(layout.specs) do
 		local p=station.transform_piece(piece,direction,mirror)
 		local x,y=grid(anchor.x+p.x,anchor.y+p.y)
 		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(p.direction),
 			type=p.type,orientation=p.orientation,thing=p.thing,input_priority=p.input_priority,
 			output_priority=p.output_priority,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail}
+		if i>=layout.stage.first and i<=layout.stage.last then moving[spec]=true end
 		if not obstacles.can_place(state,p.name,{x=anchor.x+p.x,y=anchor.y+p.y},p.direction) then
 			spec.preview_blocked=true
-			issues[#issues+1]={position={x=anchor.x+p.x,y=anchor.y+p.y},reason={"mpp.output_station_blocked"}}
+			local list=moving[spec] and stage_issues or issues
+			list[#list+1]={position={x=anchor.x+p.x,y=anchor.y+p.y},reason={"mpp.output_station_blocked"}}
 		end
 		entities[#entities+1]=spec
 	end
@@ -286,10 +298,12 @@ function station.plan(state,route)
 	connection.planned={}
 	for _,p in ipairs(state.planned or {}) do connection.planned[#connection.planned+1]=p end
 	for _,p in ipairs(entities) do connection.planned[#connection.planned+1]=p end
-	for _,p in ipairs(layout.keepout) do
+	for i,p in ipairs(layout.keepout) do
 		local x,y=station.transform(p.x,p.y,direction,mirror)
 		local gx,gy=grid(anchor.x+x,anchor.y+y)
-		connection.planned[#connection.planned+1]={name=state.belt_choice,grid_x=gx,grid_y=gy,direction=N}
+		local reserved={name=state.belt_choice,grid_x=gx,grid_y=gy,direction=N}
+		connection.planned[#connection.planned+1]=reserved
+		if i>=layout.stage.first_reserved and i<=layout.last_stage_reserved then moving[reserved]=true end
 	end
 	connection.belt_input_targets={}
 	connection.interchangeable_belt_inputs=true
@@ -315,6 +329,18 @@ function station.plan(state,route)
 		if retry then ok,routes,diagnostic=retry,other,details
 		elseif #(details and details.routes or {})>#(diagnostic and diagnostic.routes or {}) then diagnostic=details end
 	end
+	if ok and #issues==0 then
+		local outputs={}
+		for _,p in ipairs(layout.stage_outputs) do
+			local x,y=station.transform(p.x,p.y,direction,mirror)
+			local gx,gy=grid(anchor.x+x,anchor.y+y)
+			outputs[#outputs+1]={x=gx,y=gy}
+		end
+		local distance
+		routes,distance=placement.at_turn(connection,routes,moving,outputs)
+		if distance then stage_issues={} end
+	end
+	for _,issue in ipairs(stage_issues) do issues[#issues+1]=issue end
 	local combined={}
 	for _,p in ipairs(ok and routes or diagnostic and diagnostic.routes or {}) do combined[#combined+1]=p end
 	for _,p in ipairs(entities) do combined[#combined+1]=p end
