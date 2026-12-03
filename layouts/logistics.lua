@@ -20,37 +20,20 @@ layout.do_power_pole_joiners = true
 ---@param state SimpleState
 function layout:prepare_belt_layout(state)
 	local G, M, P = state.grid, state.miner, state.pole
-	local belts = state.belts
-	local output_rotated = M.output_rotated
-	local logistics_choice, quality_choice = state.logistics_choice, state.logistics_quality_choice
-	
-	local builder_belts = List()
-	state.builder_belts = builder_belts
-	for _, belt in ipairs(belts) do
-		local y, x_collection = belt.y, {}
-		
-		local function iterate_lane(lane)
-			if not lane then return end
-			for _, drill in ipairs(lane) do
-				local output_pos = output_rotated[drill.direction]
-				x_collection[drill.x + output_pos.x] = true
-			end
-		end
-		iterate_lane(belt.lane1)
-		iterate_lane(belt.lane2)
-		
-		for x, _ in pairs(x_collection) do
-			builder_belts:push{
-				name=logistics_choice,
-				quality=quality_choice,
-				thing="belt",
-				grid_x=x,
-				grid_y=y,
-			}
-			G:build_thing_simple(x, y, "belt")
+	local chests,occupied = {},{}
+	state.builder_belts=chests
+	for _,drill in ipairs(state.best_attempt.miners) do
+		local drop=M.output_rotated[drill.direction]
+		local x,y=drill.x+drop.x,drill.y+drop.y
+		local row=occupied[y] or {};occupied[y]=row
+		if not row[x] then
+			row[x]=true
+			chests[#chests+1]={name=state.logistics_choice,quality=state.logistics_quality_choice,
+				thing="container",grid_x=x,grid_y=y}
+			G:build_thing_simple(x,y,"container")
 		end
 	end
-	
+
 	if (
 		self.do_power_pole_joiners
 		and state.pole_choice ~= "none"
@@ -59,10 +42,11 @@ function layout:prepare_belt_layout(state)
 		and M.size < (P.wire - 1) * 2
 		and state.power_grid:get_y_gap() < P.wire * 2
 	) then
+		state.belts=state.belts or self:_process_mining_drill_lanes(state)
 		return "prepare_power_pole_joiners"
 	end
 	
-	return "expensive_deconstruct"
+	return self.name=="simple_chests" and "prepare_lamp_layout" or "expensive_deconstruct"
 end
 
 function layout:prepare_power_pole_joiners(state)

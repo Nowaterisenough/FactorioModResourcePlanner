@@ -1,3 +1,4 @@
+local mining_output = require("mpp.mining_output")
 local modules = require("mpp.module_slots")
 local mpp_util = require("mpp.mpp_util")
 local render_util = require("mpp.render_util")
@@ -1210,6 +1211,7 @@ end
 
 ---@param state MinimumPreservedState
 function common.create_belt_planner_specification(state)
+	if state._beacon_logistics or mining_output.uses_chests(state) then return end
 	local belts = state.belts
 	
 	if belts == nil or #belts == 0 then return end

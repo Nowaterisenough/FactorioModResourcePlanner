@@ -1,3 +1,4 @@
+local mining_output = require("mpp.mining_output")
 local ore_filter = require("mpp.ore_filter")
 local enums = require("mpp.enums")
 local mpp_util = require("mpp.mpp_util")
@@ -25,9 +26,23 @@ require_layout("compact")
 require_layout("super_compact")
 require_layout("sparse")
 require_layout("pipe")
-require_layout("logistics")
-require_layout("compact_logistics")
-require_layout("sparse_logistics")
+-- Keep the original task IDs so existing saves can resume their builds.
+layouts.logistics = require("layouts.logistics")
+layouts.compact_logistics = require("layouts.compact_logistics")
+layouts.sparse_logistics = require("layouts.sparse_logistics")
+for _,base in ipairs{layouts.simple,layouts.pipe} do
+	local chests = table.deepcopy(base)
+	chests.name = mining_output.layout{layout_choice=base.name,mining_output_choice="chest"}
+	chests.restrictions.belt_available=false
+	chests.restrictions.uses_underground_belts=false
+	chests.restrictions.belt_merging_available=false
+	chests.restrictions.belt_planner_available=false
+	chests.restrictions.lane_filling_info_available=false
+	chests.restrictions.logistics_available=true
+	chests.prepare_belt_layout=layouts.logistics.prepare_belt_layout
+	chests.finish=layouts.logistics.finish
+	layouts[chests.name]=chests
+end
 require_layout("blueprints")
 require_layout("oil")
 layouts.beacon_rows = require("layouts.beacon_rows")
@@ -36,7 +51,7 @@ layouts.capacity_rows = require("layouts.capacity_rows")
 function algorithm.get_mining_layout(player_data)
 	local choices = player_data.choices
 	local name = choices.layout_choice == "oil" and choices.mining_layout_choice or choices.layout_choice
-	return layouts[name] and name ~= "oil" and layouts[name] or layouts.simple
+	return name ~= "oil" and layouts[mining_output.arrangement(name)] or layouts.simple
 end
 
 function algorithm.select_miner(player_data,name)
@@ -173,6 +188,12 @@ local function create_state(event)
 	belt_capacity.migrate_choices(player_choices)
 	for k, v in pairs(player_choices) do
 		state[k] = util.copy(v)
+	end
+	state.layout_choice=mining_output.layout(state)
+	if mining_output.uses_chests(state) then
+		state.belt_merge_choice,state.belt_planner_choice=false,false
+		state.output_station_choice,state.output_balance_choice=false,false
+		state.belt_target=nil
 	end
 	local layout = layouts[state.layout_choice]
 	if state.belt_merge_choice and layout.restrictions.belt_merging_available

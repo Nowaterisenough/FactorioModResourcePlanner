@@ -45,7 +45,7 @@ function layout:validate(state)
 	local miner=mpp_util.miner_struct(state.miner_choice)
 	local belt=mpp_util.belt_struct(state.belt_choice)
 	local reach=miner.size+3
-	if miner.size==5 and (belt.underground_reach or 0)<reach then
+	if self.restrictions.belt_available and miner.size==5 and (belt.underground_reach or 0)<reach then
 		return nil,{"mpp.super_compact_underground",reach}
 	end
 	if miner.size==5 and self.name=="super_compact" and state.belt_merge_choice and belt_capacity.ratios(state)>0
@@ -62,7 +62,7 @@ end
 function layout:initialize(state)
 	simple.initialize(self,state)
 	local drops=state.miner.output_rotated
-	state._staggered_big_drills=self.name=="super_compact" and state.miner.size==5
+	state._staggered_big_drills=(self.name=="super_compact" or self.name=="compact_logistics") and state.miner.size==5
 		and (state.belt.underground_reach or 0)>=11 and drops and drops[SOUTH].x==2 and drops[SOUTH].y==5
 		and drops[NORTH].x==2 and drops[NORTH].y==-1
 end

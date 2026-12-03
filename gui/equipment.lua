@@ -1,3 +1,4 @@
+local mining_output = require("mpp.mining_output")
 local ore_filter = require("mpp.ore_filter")
 local common = require("layouts.common")
 local compatibility = require("mpp.compatibility")
@@ -30,7 +31,7 @@ local function mark_empty(button, size)
 	button.style.horizontal_align='center'; button.style.vertical_align='center'
 end
 
-local section_keys={ore_filter_resource='mpp.preference_ore_filtering',lamp='entity-name.small-lamp',['heat-pipe']='entity-name.heat-pipe',['pipe-to-ground']='entity-name.pipe-to-ground'}
+local section_keys={mining_output='mpp.mining_output_label',ore_filter_resource='mpp.preference_ore_filtering',lamp='entity-name.small-lamp',['heat-pipe']='entity-name.heat-pipe',['pipe-to-ground']='entity-name.pipe-to-ground'}
 local toggle_defaults={pipe='pipe',lamp='small-lamp',['pipe-to-ground']='pipe-to-ground',['heat-pipe']='heat-pipe'}
 local oil_local={['heat-pipe']=true,['pipe-to-ground']=true}
 local function category_options(data,role)
@@ -40,7 +41,9 @@ local function category_options(data,role)
 	if oil_local[role] or role=='pole' and is_oil then return oil.get_section(role).values end
 	local kind=({belt='transport-belt',space_belt='transport-belt',pole='electric-pole',logistics='logistic-container'})[role]
 	local list={}
-	for name,proto in pairs(prototypes.get_entity_filtered{{filter='type',type=kind}}) do
+	local filters={{filter='type',type=kind}}
+	if role=='logistics' then filters[2]={filter='type',type='container',mode='or'} end
+	for name,proto in pairs(prototypes.get_entity_filtered(filters)) do
 		local allowed=not util.check_filtered(proto) and not util.check_entity_hidden(data,role,proto)
 		if allowed and (role=='belt' or role=='space_belt') then
 			allowed=not common.is_belt_restricted(util.belt_struct(name),r) and (role~='space_belt' or compatibility.is_buildable_in_space(name))
@@ -48,16 +51,28 @@ local function category_options(data,role)
 			local pole=util.pole_struct(name,data.choices.pole_quality_choice)
 			allowed=not pole.filtered and not common.is_pole_restricted(pole,r)
 		elseif allowed and role=='logistics' then
-			allowed=proto.tile_width==1 and proto.tile_height==1 and (proto.logistic_mode=='storage' or proto.logistic_mode=='passive-provider' or proto.logistic_mode=='active-provider')
+			allowed=proto.tile_width==1 and proto.tile_height==1 and proto.get_inventory_size(defines.inventory.chest)>0
 		end
 		if allowed then list[#list+1]=proto end
 	end
 	return list
 end
 
-local function options(data, role)
+local function belt_key(player)
+	return compatibility.is_space(player.surface.index) and 'space_belt' or 'belt'
+end
+
+local function output_key(data,player)
+	return mining_output.uses_chests(data.choices) and 'logistics' or belt_key(player)
+end
+
+local function options(data, role, player)
 	local result={}
-	if role=='ore_filter_resource' then
+	if role=='mining_output' then
+		for _,key in ipairs{belt_key(player),'logistics'} do
+			for _,p in ipairs(category_options(data,key)) do result[#result+1]={name=p.name,collection=key} end
+		end
+	elseif role=='ore_filter_resource' then
 		for _,entry in ipairs(ore_filter.resource_filters()) do result[#result+1]={name=entry.name} end
 	elseif role~='miner' and role~='beacon' then
 		for _,p in ipairs(category_options(data,role)) do result[#result+1]={name=p.name} end
@@ -83,6 +98,7 @@ local function options(data, role)
 		for name,category in pairs(extractors) do result[#result+1]={name=name, extractor=category} end
 	end
 	table.sort(result,function(a,b)
+		if a.collection~=b.collection then return b.collection=='logistics' end
 		if (a.extractor~=nil)~=(b.extractor~=nil) then return not a.extractor end
 		local x,y=prototypes.entity[a.name],prototypes.entity[b.name]
 		if x.order~=y.order then return x.order<y.order end
@@ -163,7 +179,7 @@ end
 
 function picker.refresh_accessories(player,data)
 	local layout=algorithm.get_mining_layout(data);local r=layout.restrictions;local c=data.choices
-	local is_oil=c.layout_choice=='oil';local space=compatibility.is_space(player.surface.index)
+	local is_oil=c.layout_choice=='oil'
 	local lamps=r.lamp_available or layout.name=='super_compact' and util.miner_struct(c.miner_choice).size==5 and (util.pole_struct(c.pole_choice,c.pole_quality_choice).wire or 0)>=10
 	local filter=data.gui.equipment_rows.ore_filter_resource
 	filter.root.visible=not is_oil
@@ -173,8 +189,7 @@ function picker.refresh_accessories(player,data)
 		c.ore_filter_resource_choice='none'
 	end
 	filter.button.elem_value=c.ore_filtering_choice and resource or nil
-	local visible={belt=not is_oil and r.belt_available and not space,space_belt=not is_oil and r.belt_available and space,
-		logistics=not is_oil and r.logistics_available,pipe=not is_oil,pole=true,lamp=not is_oil and lamps,['pipe-to-ground']=is_oil,['heat-pipe']=is_oil}
+	local visible={mining_output=not is_oil and mining_output.available(layout.name),pipe=not is_oil,pole=true,lamp=not is_oil and lamps,['pipe-to-ground']=is_oil,['heat-pipe']=is_oil}
 	for role,show in pairs(visible) do
 		local row=data.gui.equipment_rows[role];row.root.visible=show==true
 		if show and toggle_defaults[role] then
@@ -186,13 +201,14 @@ function picker.refresh_accessories(player,data)
 			row.button.toggled=(selected~=nil and selected~='none') or (role=='pipe' and c.pipes_enabled_choice~=false) or (role=='lamp' and c.lamp_choice==true)
 			row.button.tooltip=oil_local[role] and {section_keys[role]} or {role=='pipe' and 'mpp.toggle_pipes' or 'mpp.choice_lamp'}
 		elseif show then
-			local choices,proto,quality=active(data,role)
-			local entries=options(data,role);local valid=false
+			local key=role=='mining_output' and output_key(data,player) or role
+			local choices,proto,quality=active(data,key)
+			local entries=options(data,key);local valid=false
 			for _,entry in ipairs(entries) do if proto and entry.name==proto.name then valid=true;break end end
 			if not valid and not (picker.optional(data,role) and not proto) then
 				local selected=entries[1] and entries[1].name or 'none'
-				for _,entry in ipairs(entries) do if entry.name==layout.defaults[role] then selected=entry.name;break end end
-				choices[role..'_choice']=selected
+				for _,entry in ipairs(entries) do if entry.name==layout.defaults[key] then selected=entry.name;break end end
+				choices[key..'_choice']=selected
 				proto=prototypes.entity[selected]
 			end
 			set_value(row.button,proto and {name=proto.name,quality=quality or 'normal'})
@@ -221,8 +237,8 @@ local function read_choice(data,ed,option)
 	local is_oil=option.extractor~=nil or oil_local[ed.role] or ed.role=='beacon' and ed.oil
 	local choices=is_oil and oil.get(data).choices or data.choices
 	local proto=prototypes.entity[option.name]
-	local key=option.extractor or ed.role
-	local saved=choices.equipment_modules and choices.equipment_modules[option.name]
+	local key=option.collection or option.extractor or ed.role
+	local saved=not option.collection and choices.equipment_modules and choices.equipment_modules[option.name]
 	local quality=saved and saved.quality or choices[key..'_quality_choice'] or 'normal'
 	if not prototypes.quality[quality] or not ed.player.force.is_quality_unlocked(quality) then quality='normal' end
 	local profile=(ed.role=='miner' or ed.role=='beacon') and table.deepcopy(modules.profile(choices,proto,quality)) or {}
@@ -232,12 +248,18 @@ end
 
 local function draw(data, ed)
 	local grid=ed.entities;grid.clear()
+	local category, category_grid
 	for i,option in ipairs(ed.options) do
 		local p=prototypes.entity[option.name]
 		local query=ed.search.text:lower()
 		local text=(option.name..' '..(ed.names[option.name] or '')):lower()
 		if text:find(query,1,true) then
-			local b=grid.add{type='sprite-button',style='slot_button',sprite='entity/'..option.name,tooltip=p.localised_name,tags={mpp_pick_entity=i}}
+			if option.collection and option.collection~=category then
+				category=option.collection
+				grid.add{type='label',caption={'mpp.settings_'..category..'_label'}}
+				category_grid=grid.add{type='table',column_count=10,style='slot_table'}
+			end
+			local b=(category_grid or grid).add{type='sprite-button',style='slot_button',sprite='entity/'..option.name,tooltip=p.localised_name,tags={mpp_pick_entity=i}}
 			b.toggled=option==ed.selected
 		end
 	end
@@ -288,7 +310,7 @@ function picker.open(player,data,role)
 	local parent=player.gui.screen.mpp_settings_frame;local pos=parent.location;local scale=player.display_scale
 	w.location={math.max(0,math.min(pos.x+(parent.style.minimal_width+10)*scale,player.display_resolution.width-448*scale)),math.max(0,math.min(pos.y+50*scale,player.display_resolution.height-460*scale))}
 	local bar=w.add{type='flow',direction='horizontal'};bar.style.horizontally_stretchable=true;bar.drag_target=w
-	bar.add{type='label',style='frame_title',caption={role=='ore_filter_resource' and 'mpp.preference_ore_filtering' or 'gui.select-upgrade'},ignored_by_interaction=true}
+	bar.add{type='label',style='frame_title',caption={section_keys[role] or 'gui.select-upgrade'},ignored_by_interaction=true}
 	local grip=bar.add{type='empty-widget',style='draggable_space_header'};grip.style.horizontally_stretchable=true;grip.style.height=24;grip.drag_target=w
 	bar.add{type='sprite-button',style='frame_action_button',sprite='utility/search',tooltip={'gui.search'},tags={mpp_pick_search=true}}
 	bar.add{type='sprite-button',style='frame_action_button',sprite='utility/close',tooltip={'gui.close'},tags={mpp_pick_close=true}}
@@ -296,13 +318,14 @@ function picker.open(player,data,role)
 	local body=w.add{type='frame',direction='vertical',style='inside_shallow_frame_with_padding'}
 	local pane=body.add{type='scroll-pane',style='deep_slots_scroll_pane',horizontal_scroll_policy='never'}
 	pane.style.width=400;pane.style.height=math.min(208,math.max(80,math.floor(player.display_resolution.height/scale)-280));pane.style.padding=0
-	local entities=pane.add{type='table',column_count=10,style='slot_table'}
+	local entities=role=='mining_output' and pane.add{type='flow',direction='vertical'}
+		or pane.add{type='table',column_count=10,style='slot_table'}
 	local qualities=w.add{type='flow',direction='horizontal'};qualities.style.horizontal_spacing=0;qualities.visible=script.feature_flags.quality and role~='ore_filter_resource'
 	local lower=w.add{type='frame',direction='vertical',style='inside_shallow_frame_with_padding'}
 	local settings=lower.add{type='flow',direction='vertical'};settings.style.horizontally_stretchable=true
-	local ed={player=player,role=role,oil=data.choices.layout_choice=='oil',frame=w,entities=entities,qualities=qualities,settings=settings,search=search,options=options(data,role),drafts={},names={},translations={}}
+	local ed={player=player,role=role,oil=data.choices.layout_choice=='oil',frame=w,entities=entities,qualities=qualities,settings=settings,search=search,options=options(data,role,player),drafts={},names={},translations={}}
 	data.gui.equipment_editor=ed
-	local _,proto=active(data,role)
+	local _,proto=active(data,role=='mining_output' and output_key(data,player) or role)
 	for _,option in ipairs(ed.options) do
 		if proto and option.name==proto.name then ed.selected=option;ed.drafts[option.name]=read_choice(data,ed,option) end
 		local ticket=player.request_translation(prototypes.entity[option.name].localised_name)
@@ -333,7 +356,7 @@ function picker.click(data,tags)
 		end
 		local is_oil=option.extractor~=nil or oil_local[ed.role] or ed.role=='beacon' and ed.oil
 		local dest=is_oil and oil.get(data) or data
-		local key=option.extractor or ed.role
+		local key=option.collection or option.extractor or ed.role
 		if ed.role=='miner' or ed.role=='beacon' then
 			dest.choices.equipment_modules=dest.choices.equipment_modules or {}
 			dest.choices.equipment_modules[option.name]=profile
@@ -341,6 +364,7 @@ function picker.click(data,tags)
 		dest.choices[key..'_choice']=option.name
 		dest.choices[key..'_quality_choice']=profile.quality
 		if is_oil then dest.qualities[key]=profile.quality end
+		if option.collection then dest.choices.mining_output_choice=key=='logistics' and 'chest' or 'belt' end
 		if option.extractor then
 			if data.choices.layout_choice~='oil' then data.choices.mining_layout_choice=data.choices.layout_choice end
 			data.choices.layout_choice='oil';dest.extractor_category=option.extractor

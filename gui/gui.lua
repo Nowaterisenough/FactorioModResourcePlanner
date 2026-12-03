@@ -1,3 +1,4 @@
+local mining_output = require("mpp.mining_output")
 local equipment = require("gui.equipment")
 local algorithm = require("algorithm")
 local mpp_util = require("mpp.mpp_util")
@@ -17,7 +18,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 33
+local workflow_version = 35
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -473,7 +474,7 @@ function gui.create_interface(player)
 	local accessories=layout_fields.add{type="flow",direction="horizontal"}
 	accessories.style.horizontal_spacing=4
 	accessories.style.horizontally_squashable=true
-	for _,role in ipairs{"belt","space_belt","logistics","pipe","pipe-to-ground","pole","lamp","heat-pipe","ore_filter_resource"} do
+	for _,role in ipairs{"mining_output","pipe","pipe-to-ground","pole","lamp","heat-pipe","ore_filter_resource"} do
 		equipment.add_accessory(accessories,player_data,role)
 	end
 
@@ -485,7 +486,7 @@ function gui.create_interface(player)
 		player_gui.layout_values = {}
 		for _, layout in ipairs(layouts) do
 			if layout.name ~= "oil" then
-				choices:push(layout.translation)
+				choices:push(mining_output.available(layout.name) and {"mpp.settings_layout_choice_"..layout.name} or layout.translation)
 				player_gui.layout_values[#choices] = layout.name
 				if algorithm.get_mining_layout(player_data).name == layout.name then index = #choices end
 			end
@@ -1008,7 +1009,8 @@ local function update_selections(player)
 	equipment.refresh(player_data,"beacon")
 	update_blueprint_selection(player_data)
 	update_misc_selection(player)
-	local can_output=not is_oil and algorithm.get_mining_layout(player_data).restrictions.belt_available
+	local chests=mining_output.uses_chests(player_data.choices)
+	local can_output=not is_oil and layout.restrictions.belt_available and not chests
 	local choices=player_data.choices
 	if choices.output_station_choice==nil then choices.output_station_choice=false end
 	if not train_station.valid_choices(choices) then
@@ -1073,6 +1075,7 @@ function gui.show_interface(player)
 	---@type LuaGuiElement
 	local frame = player.gui.screen["mpp_settings_frame"]
 	local player_data = storage.players[player.index]
+	mining_output.migrate(player_data.choices)
 	conf.migrate_statistics_choice(player_data.choices)
 	conf.migrate_terrain_choices(player_data.choices)
 	belt_capacity.migrate_choices(player_data.choices)
@@ -1178,7 +1181,9 @@ local function on_gui_click(event)
 			abort_blueprint_mode(player)
 			if changed=="miner" then algorithm.clear_selection(player_data) end
 			update_selections(player);preview.request(player_data)
-			if changed=="pole" or changed=="belt" or changed=="space_belt" then update_output_cursor(player,player_data) end
+			if changed=="mining_output" and mining_output.uses_chests(player_data.choices) and player_data.input_mode=="output" then
+				input_mode.idle(player_data,player)
+			elseif changed=="pole" or changed=="mining_output" then update_output_cursor(player,player_data) end
 		end
 		return
 	end

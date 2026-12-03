@@ -1,3 +1,4 @@
+local mining_output = require("mpp.mining_output")
 local belt_planner = require("mpp.belt_planner")
 local common = require("layouts.common")
 local output_balancer = require("mpp.output_balancer")
@@ -23,6 +24,7 @@ local function cursor_mode(player)
 end
 
 function input_mode.output_specification(data, player)
+	if mining_output.uses_chests(data.choices) then return end
 	if data.choices.layout_choice == "oil" then
 		local draft,choices=data.preview,data.choices
 		if not draft or draft.output_only or (player and draft.surface~=player.surface) then return end

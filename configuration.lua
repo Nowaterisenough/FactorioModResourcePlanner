@@ -4,6 +4,7 @@ local conf = {}
 local preview = require("mpp.preview")
 local terrain = require("mpp.terrain")
 local belt_load = require("mpp.belt_load")
+local mining_output = require("mpp.mining_output")
 
 ---@alias FilteredEntityStatus
 ---| "auto_hidden" marked hidden automaticall
@@ -35,6 +36,7 @@ local belt_load = require("mpp.belt_load")
 ---@class PlayerChoices
 ---@field layout_choice string
 ---@field mining_layout_choice string
+---@field mining_output_choice string
 ---@field blueprint_choice LuaItemStack? Currently selected blueprint (flow)
 ---@field direction_choice DirectionString
 ---@field miner_choice string
@@ -150,6 +152,7 @@ conf.default_config = {
 	choices = {
 		layout_choice = "simple",
 		mining_layout_choice = "simple",
+		mining_output_choice = "belt",
 		direction_choice = "north",
 		miner_choice = "electric-mining-drill",
 		miner_quality_choice = "normal",
@@ -341,6 +344,7 @@ function conf.update_player_data(player_index)
 	end
 
 	local old_choices = old_config.choices or {}
+	mining_output.migrate(old_choices)
 	old_choices.output_rear_count_choice = old_choices.output_rear_count_choice or 0
 	conf.migrate_statistics_choice(old_choices)
 	conf.migrate_terrain_choices(old_choices)
@@ -355,6 +359,7 @@ end
 
 function conf.update_player_quality_data(player_index)
 	local player_data = storage.players[player_index]
+	mining_output.migrate(player_data.choices)
 	conf.migrate_statistics_choice(player_data.choices)
 	conf.migrate_terrain_choices(player_data.choices)
 	belt_load.migrate_choices(player_data.choices)

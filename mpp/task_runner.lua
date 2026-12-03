@@ -99,6 +99,7 @@ local function mining_patch_step(state)
 				resource_count = #state.resources,
 				coords = state.coords,
 				layout_choice = state.layout_choice,
+				_beacon_logistics = state._beacon_logistics,
 				direction_choice = state.direction_choice,
 				belts = state.belts,
 				belt_choice = state.belt_choice,

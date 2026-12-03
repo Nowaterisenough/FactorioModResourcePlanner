@@ -1,3 +1,4 @@
+local mining_output = require("mpp.mining_output")
 local preview_renderer = require("mpp.preview_renderer")
 local belt_planner = require("mpp.belt_planner")
 local common = require("layouts.common")
@@ -70,6 +71,8 @@ function preview.update_gui(data)
 	input_mode.update_gui(data)
 	local ui,draft=data.gui,data.preview
 	if not ui.preview_apply or not ui.preview_apply.valid then return end
+	local collection=ui.equipment_rows and ui.equipment_rows.mining_output
+	if collection then collection.button.enabled=not (draft and draft.applying) end
 	if ui.oil_beacon_result and ui.oil_beacon_result.valid then
 		local result=draft and draft.ready and draft.oil_beacon_result
 		ui.oil_beacon_result.visible=result~=nil and result~=false
@@ -152,16 +155,18 @@ function preview.request(data,output_change,typing)
 	if not output_change then draft.output_basis=nil end
 	draft.output_change=output_change==true
 	local oil=data.choices.layout_choice=="oil"
-	if not oil and data.choices.belt_merge_choice and data.belt_load_invalid then
+	local belts=not oil and not mining_output.uses_chests(data.choices)
+	if not belts and not oil and draft.output_only then preview.cancel(data);return end
+	if belts and data.choices.belt_merge_choice and data.belt_load_invalid then
 		preview.invalidate(data,{"mpp.belt_load_invalid"});return
 	end
-	if (oil and data.choices.oil_output_station_choice or not oil and data.choices.output_station_choice) and data.output_station_count_invalid then
+	if (oil and data.choices.oil_output_station_choice or belts and data.choices.output_station_choice) and data.output_station_count_invalid then
 		preview.invalidate(data,{"mpp.output_station_count_error",8,16});return
 	end
-	if not oil and not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then
+	if belts and not data.choices.output_station_choice and data.choices.output_balance_choice and data.output_count_invalid then
 		preview.invalidate(data,{"mpp.output_balance_count_error",32});return
 	end
-	if not data.choices.belt_planner_choice then
+	if not data.choices.belt_planner_choice or (not oil and not belts) then
 		draft.belt_target=nil
 		if data.input_mode == "output" then input_mode.idle(data) end
 	end
@@ -178,6 +183,7 @@ function preview.request(data,output_change,typing)
 end
 
 function preview.give_belt_planner(data)
+	if mining_output.uses_chests(data.choices) then return false end
 	local draft=data.preview
 	if not draft or draft.applying then return false end
 	data.choices.belt_planner_choice=true
@@ -186,7 +192,7 @@ end
 
 function preview.set_belt_target(data, target)
 	local draft=data.preview
-	if not draft or draft.applying or (not draft.belt_specification and data.choices.layout_choice~="oil") then return false end
+	if mining_output.uses_chests(data.choices) or not draft or draft.applying or (not draft.belt_specification and data.choices.layout_choice~="oil") then return false end
 	local previous=draft.belt_target
 	if previous and previous.position.x==target.position.x and previous.position.y==target.position.y
 		and previous.direction==target.direction and (previous.mirror or false)==(target.mirror or false)

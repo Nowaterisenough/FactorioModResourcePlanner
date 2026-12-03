@@ -148,6 +148,13 @@ script.on_nth_tick(1,function()
   c.output_balance_choice=true;c.output_belt_count_choice=8;c.belt_merge_choice=true
   c.belt_load_min_choice=.8;c.belt_load_max_choice=1.1
   gui.show_interface(p)
+  -- Changing collection must preserve both the layout and the saved belt settings.
+  for _,name in ipairs(d.gui.layout_values) do assert(not name:find("logistics")) end
+  select_machine(p,d,"buffer-chest","rare",nil,"mining_output")
+  assert(c.layout_choice=="compact" and c.logistics_choice=="buffer-chest" and c.logistics_quality_choice=="rare" and not d.gui.output_settings_root.visible)
+  assert(not d.gui.belt_load_root.visible and not d.gui.output_tool.enabled)
+  select_machine(p,d,"express-transport-belt","normal",nil,"mining_output")
+  assert(d.gui.output_settings_root.visible and c.belt_choice=="express-transport-belt" and c.mining_output_choice=="belt" and c.output_balance_choice and c.belt_merge_choice)
   for _,name in ipairs{"big-electric-pole","substation"} do
    c.pole_choice=name;gui.show_interface(p)
    assert(c.pole_choice=="medium-electric-pole","legacy mining pole was not normalized")
@@ -159,8 +166,9 @@ script.on_nth_tick(1,function()
   assert(d.gui.equipment_rows.pipe.root.visible and d.gui.equipment_rows.pipe.button.sprite=="entity/"..c.pipe_choice,"pipe icon selection was removed")
   for _,child in pairs(p.gui.screen.mpp_settings_frame.children) do assert(child.type~="tabbed-pane") end
   local old=p.gui.screen.mpp_settings_frame
+  local current_version=d.gui.workflow_version
   d.gui.workflow_version=18;gui.show_interface(p)
-  assert(not old.valid and d.gui.workflow_version==31,"old GUI not rebuilt")
+  assert(not old.valid and d.gui.workflow_version==current_version,"old GUI not rebuilt")
   assert(d.gui.equipment_rows.miner.button.elem_value.name=="big-mining-drill")
   local slots=d.gui.equipment_rows.miner.summary.children
   assert(#slots==prototypes.entity["big-mining-drill"].get_inventory_size(defines.inventory.mining_drill_modules,"legendary"))
@@ -170,7 +178,7 @@ script.on_nth_tick(1,function()
   check_big_drills(p,d)
   assert(c.remove_entities_choice==false and c.belt_load_max_choice==1.1,"GUI migration changed settings")
   local row=d.gui.equipment_rows
-  for _,role in ipairs{"pipe","pole","lamp"} do assert(row[role].root.parent==row.belt.root.parent) end
+  for _,role in ipairs{"pipe","pole","lamp"} do assert(row[role].root.parent==row.mining_output.root.parent) end
   c.lamp_quality_choice="rare";c.pipe_quality_choice="epic"
   gui_test_click(p,row.lamp.button)
   assert(c.lamp_choice and row.lamp.button.toggled and not d.gui.equipment_editor)
@@ -181,7 +189,7 @@ script.on_nth_tick(1,function()
   gui_test_click(p,row.lamp.button);gui_test_click(p,row.pipe.button)
   assert(not c.lamp_choice and row.pipe.button.toggled and not row.lamp.button.toggled)
   assert(not d.gui.equipment_editor and c.pipe_quality_choice=="epic" and c.lamp_quality_choice=="rare")
-  select_machine(p,d,"turbo-transport-belt","rare",nil,"belt")
+  select_machine(p,d,"turbo-transport-belt","rare",nil,"mining_output")
   assert(c.belt_quality_choice=="rare")
   assert(d.gui.selections.misc.remove_entities.type=="sprite-button")
   gui_test_check(p,d.gui.selections.misc.remove_entities,true)
