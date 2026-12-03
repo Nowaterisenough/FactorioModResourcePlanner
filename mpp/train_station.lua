@@ -90,7 +90,7 @@ function station.geometry(inputs,choices,belt_name,weights)
 	local outputs=station.output_count(choices,belt_name)
 	local reference,err
  if through then reference,err=bank.geometry(inputs,wagons,belt_name,weights)
- else reference,err=balancer.geometry(inputs,outputs,belt_name,"matrix") end
+ else reference,err=balancer.entrance_geometry(inputs,outputs,belt_name,"matrix") end
 	if not reference then return nil,err end
 	local chest, chest_quality = station.equipment_choice(choices, "chest")
 	local inserter, inserter_quality = station.equipment_choice(choices, "inserter")

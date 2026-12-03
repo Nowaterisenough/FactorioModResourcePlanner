@@ -48,6 +48,17 @@ local fallback, quality = station.equipment_choice({station_inserter_choice="rem
 assert(fallback=="bulk-inserter" and quality=="normal", "base-only fallback after removing equipment")
 local util=require("mpp.mpp_util")
 local function key(x,y) return x..","..y end
+-- The eleven feeds of the four-wagon mine enter a sixteen-wide reference.
+-- Its unused inputs must not leave a row of blueprint belts after the bend.
+local iron_station=assert(station.geometry(11,{output_wagon_count_choice=4},"express-transport-belt"))
+for _,port in ipairs(iron_station.inputs) do
+	local connected=false
+	for _,piece in ipairs(iron_station.specs) do
+		if piece.name=="express-splitter" and piece.direction==defines.direction.south
+			and piece.y==port.y+1 and math.abs(piece.x-port.x)==.5 then connected=true;break end
+	end
+	assert(connected,"iron station input has a spare belt before the first splitter")
+end
 local cases,arms=0,0
 for heads=1,8 do for wagons=1,16 do for _,side in ipairs{"single","double"} do
 	local choices={output_locomotive_count_choice=heads,output_wagon_count_choice=wagons,output_loading_side_choice=side}

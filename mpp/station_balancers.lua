@@ -108,9 +108,11 @@ local function build(inputs,wagons,belt_name,per_wagon)
   -- All local inputs are supplied by the global stage, not just stations
   -- with fewer input belts than wagons. A large station keeps multiple
   -- channels per wagon instead of throttling the whole station to four.
-  local prefix,err=balancer.geometry(inputs,wagons*per_wagon,belt_name,"station")
+  local sideways=wagons>1 and wagons*per_wagon<=8 and inputs<=8
+  local geometry=sideways and balancer.geometry or balancer.entrance_geometry
+  local prefix,err=geometry(inputs,wagons*per_wagon,belt_name,"station")
   if not prefix then return nil,err end
-  if wagons>1 and wagons*per_wagon<=8 and inputs<=8 then
+  if sideways then
    -- Small global cores fit beside the wagon modules, in front of the
    -- locomotive section. Turn their outputs east and fan directly into
    -- the local inputs; this avoids stacking two cores and a tall fan-out.
@@ -139,9 +141,9 @@ local function build(inputs,wagons,belt_name,per_wagon)
    ports={}
    for i,p in ipairs(inlets) do
     local x=left-inputs+i-1
-    for y=top-1,p.y-1 do belt(x,y) end
+    for y=top,p.y-1 do belt(x,y) end
     for col=x,p.x do belt(col,p.y,E) end
-    ports[i]={x=x,y=top-2}
+    ports[i]={x=x,y=top-1}
    end
   else
    local xs,xt={},{}

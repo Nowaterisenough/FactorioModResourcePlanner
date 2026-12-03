@@ -372,6 +372,40 @@ local function geometry(inputs, outputs, belt_name, preference)
 	return result
 end
 
+-- Some reference blueprints start with a full row of ordinary input belts.
+-- The incoming route can supply those cells itself, including its last bend.
+local function trim_input_row(layout,belt_name)
+	local front=layout.inputs[1].y+1
+	if front>=layout.output_y then return layout end
+	local available={}
+	for _,p in ipairs(layout.specs) do
+		if math.floor(p.y)<=front then
+			if p.y~=front or p.name~=belt_name or p.direction~=S then return layout end
+			available[p.x]=true
+		end
+	end
+	for _,p in ipairs(layout.keepout) do if p.y<=front then return layout end end
+	for _,p in ipairs(layout.inputs) do
+		if p.y~=front-1 or not available[p.x] then return layout end
+	end
+	local result={}
+	for k,v in pairs(layout) do result[k]=v end
+	result.inputs,result.specs={},{}
+	for _,p in ipairs(layout.inputs) do result.inputs[#result.inputs+1]={x=p.x,y=front} end
+	for _,p in ipairs(layout.specs) do
+		if p.y~=front then result.specs[#result.specs+1]=p end
+	end
+	return result
+end
+
+local entrance_cache={}
+function balancer.entrance_geometry(inputs,outputs,belt_name,preference)
+	local layout,err=geometry(inputs,outputs,belt_name,preference)
+	if not layout then return nil,err end
+	if not entrance_cache[layout] then entrance_cache[layout]=trim_input_row(layout,belt_name) end
+	return entrance_cache[layout]
+end
+
 function balancer.plan(state, route)
 	local inputs,outputs=state.belt_specification.count,state.output_belt_count_choice or balancer.default_count
 	local function failure(err)
@@ -379,7 +413,7 @@ function balancer.plan(state, route)
 	end
 	if not balancer.valid_count(outputs) then return failure{"mpp.output_balance_count_error",balancer.max_count} end
 	if inputs>balancer.max_inputs then return failure{"mpp.output_balance_input_count_error",balancer.max_inputs} end
-	local layout,err=geometry(inputs,outputs,state.belt_choice)
+	local layout,err=balancer.entrance_geometry(inputs,outputs,state.belt_choice)
 	if not layout then return failure(err) end
 	state._belt_search_margin=math.max(state._belt_search_margin or 0,layout.extent+16)
 	local delta=util.direction_coord[state.belt_direction]
