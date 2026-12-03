@@ -28,11 +28,11 @@ data:extend{
 	{
 		type = "sprite",
 		name = "mpp_fill_mark",
-		filename = graphics.."no_entity.png",
-		size = 64,
-		mipmap_count = 3,
+		filename = graphics.."terrain_prohibition.png",
+		size = 128,
+		mipmap_count = 5,
 		tint = {1, 0.12, 0.12, 1},
-		flags = { "icon" },
+		flags = { "gui-icon", "trilinear-filtering", "linear-magnification" },
 	},
 	{
 		type = "sprite",
