@@ -2,6 +2,24 @@
 
 Plan mining patches and oil outposts in one interface. Select resources, inspect a ground preview, adjust the settings, and click **Apply** when the layout is ready.
 
+## In-game screenshots / 游戏实测截图
+
+**Choose a belt or chest / 选择传送带或箱子**
+
+![The collection slot and its belt, chest and quality choices](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/mining-output/chests.png)
+
+**Direct belts or eight balanced outputs / 直接出带或均分为八路**
+
+![Direct yellow-belt output beside an eight-lane turbo-belt configuration](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/mining-output/belts.png)
+
+**Copper mine feeding a three-wagon train / 稀疏铜矿向右接三节货厢**
+
+![Two belts carry copper from an L-shaped patch to a station loading three wagons on both sides](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/loading-stations/02-copper-elbow.jpg)
+
+**Super-compact iron mine feeding a four-wagon train / 超紧凑铁矿向上接四节货厢**
+
+![Sixteen belts lead from the iron mine to the loading station, with close-ups of the outlets and train](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/loading-stations/03-iron-peanut.jpg)
+
 ## Features
 
 - Select mining drills and pumpjacks directly from the equipment row. Space Age adds the big mining drill.
