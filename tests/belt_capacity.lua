@@ -76,6 +76,24 @@ do
 	candidate_state.debug_dump=true
 	local full=layout:_placement_attempt(candidate_state,offset,true)
 	check(full.miners and full.heuristics.resource_sum_deviation,"debug export lost full placement")
+
+	local staggered=require("layouts.super_compact")
+	candidate_state._staggered_big_drills=true
+	candidate_state.pole_choice="none"
+	setmetatable(candidate_state.grid,require("mpp.grid_mt"))
+	for _,coverage in ipairs{false,true} do
+		candidate_state.coverage_choice=coverage
+		local score_staggered=staggered:_get_layout_heuristic(candidate_state)
+		for _,origin in ipairs{{1,1},{-2,-1},{4,6},{40,40}} do
+			candidate_state.debug_dump=false
+			local compact=staggered:_placement_attempt(candidate_state,origin,true)
+			candidate_state.debug_dump=true
+			local full=staggered:_placement_attempt(candidate_state,origin,true)
+			local a,b=score_staggered(compact.heuristics,candidate_state.miner),score_staggered(full.heuristics,candidate_state.miner)
+			check(not compact.miners and full.miners and (a==b or a~=a and b~=b),"staggered candidate rank differs from full placement")
+			check(compact.heuristics.penalty==full.heuristics.penalty and compact.heuristics.drill_count==#full.miners,"staggered edge penalty or count changed")
+		end
+	end
 end
 local old={belt_merge_choice=false,belt_capacity_choice=true,belt_overflow_percent_choice=10}
 capacity.migrate_choices(old)

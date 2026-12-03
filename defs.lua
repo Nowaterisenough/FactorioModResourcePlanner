@@ -126,8 +126,22 @@
 ---@alias BeltMergeDetail
 ---| "source"
 
+---@class BeltPlannerOutlet
+---@field x_start number
+---@field y number
+---@field is_output boolean
+---@field local_outlet boolean?
+---@field merged_throughput1 number?
+---@field merged_throughput2 number?
+---@field delivered_throughput1 number?
+---@field delivered_throughput2 number?
+---@field delivered_lane_rate number? Legacy saves
+---@field index number
+---@field world_x number
+---@field world_y number
+
 ---@class BeltPlannerSpecification
----@field [number] BeltSpecification
+---@field [number] BeltPlannerOutlet
 ---@field player LuaPlayer
 ---@field surface LuaSurface
 ---@field coords Coords

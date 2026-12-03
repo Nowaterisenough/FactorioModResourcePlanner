@@ -13,7 +13,6 @@ local blueprint_name = "mpp-blueprint-belt-planner"
 local station_cursor_version = 7
 local fluid_output = require("oil.output")
 local search_directions={WEST,NORTH,SOUTH,EAST}
-local landfill_hazards
 
 ---@class BeltinatorState : TaskState
 ---@field belt_specification BeltPlannerSpecification
@@ -1144,14 +1143,6 @@ function belt_planner.place_landfill(state, specs)
 	state._belt_landfill = state._belt_landfill or {}
 	local tiles
 	if state.surface.find_tiles_filtered then
-		if not landfill_hazards and prototypes.tile then
-			landfill_hazards={}
-			for name,proto in pairs(prototypes.tile) do
-				if terrain.blocked_tile{name=name,prototype=proto} then landfill_hazards[#landfill_hazards+1]=name end
-			end
-			table.sort(landfill_hazards)
-		end
-		if landfill_hazards and #landfill_hazards==0 then return end
 		-- A conservative query needs only centers and one extent per entity type.
 		-- Build exact, snapped footprints only when this corridor contains hazards.
 		local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
@@ -1170,7 +1161,7 @@ function belt_planner.place_landfill(state, specs)
 		end
 		if x1==math.huge then return end
 		tiles={}
-		for _,tile in pairs(state.surface.find_tiles_filtered{area={{x1-margin,y1-margin},{x2+margin,y2+margin}},name=landfill_hazards}) do
+		for _,tile in pairs(terrain.find_hazard_tiles(state.surface,{{x1-margin,y1-margin},{x2+margin,y2+margin}})) do
 			if terrain.blocked_tile(tile) then
 				local pos=tile.position
 				local row=tiles[pos.y] or {};tiles[pos.y]=row;row[pos.x]=tile

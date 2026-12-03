@@ -26,7 +26,7 @@ for _,n in ipairs{0,1,1639,1640,1641,3279,1636,3275} do
 	local state={resources={},coords={x1=0,y1=0,gx=0,gy=0,w=n,h=1},direction_choice="west",
 		performance_scaling=1,miner={size=3,area=5,area_sq=25,extent_negative=-1,extent_positive=3}}
 	for i=1,n do state.resources[i]={valid=true,name="ore",amount=i,position={x=i-.5,y=.5}} end
-	layout:initialize_grid(state)
+	assert(run_batch(layout.initialize_grid,state)=="preprocess_grid")
 	assert(run_batch(layout.process_grid,state)=="process_grid_convolution")
 	assert(#state.resource_tiles==n,"resource skipped in strip of "..n)
 	assert(run_batch(layout.process_grid_convolution,state)=="done")

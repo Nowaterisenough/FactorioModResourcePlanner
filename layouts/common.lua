@@ -240,6 +240,8 @@ function common.process_postponed(state, attempt, miners, postponed)
 	end)
 
 	for _, miner in ipairs(postponed) do
+		-- The list is sorted by initial uncovered ore; adding a drill can only reduce it.
+		if miner.unconsumed == 0 then break end
 		local tile = miner.tile
 		local unconsumed_count = grid:get_unconsumed(miner.x+ext_negative, miner.y+ext_negative, area)
 		if unconsumed_count > 0 then
@@ -1246,7 +1248,14 @@ function common.create_belt_planner_specification(state)
 	for _, belt in ipairs(belts) do
 		if belt.is_output == true then
 			count = count + 1
-			belt_planner_spec[count] = table.deepcopy(belt)
+			-- Routing consumes the outlet and its lane loads; drill lists and
+			-- per-tile mining data stay with the mine, even in saved previews.
+			belt_planner_spec[count] = {
+				x_start=belt.x_start, y=belt.y, is_output=true, local_outlet=belt.local_outlet,
+				merged_throughput1=belt.merged_throughput1, merged_throughput2=belt.merged_throughput2,
+				delivered_throughput1=belt.delivered_throughput1, delivered_throughput2=belt.delivered_throughput2,
+				delivered_lane_rate=belt.delivered_lane_rate,
+			}
 		end
 	end
 	if count == 0 then return end

@@ -4,7 +4,6 @@ local obstacles = {}
 local cache = setmetatable({}, {__mode="k"})
 local floor, ceil = math.floor, math.ceil
 local ignored_types = {"resource", "character", "unit", "corpse", "item-entity", "tile-ghost"}
-local hazard_tiles
 local geometry_cache={}
 local shared_shapes={}
 local shared_cache=setmetatable({}, {__mode="k"})
@@ -36,15 +35,7 @@ end
 function obstacles.collect(surface, area, ignored, choices)
 	local index = {tiles={}, underground_tiles={}, cells={}, boxes={}, boxes_by_cell={}}
 	local function cell(x, y) index.cells[key(x,y)] = {x=x, y=y} end
-	if not hazard_tiles and prototypes.tile then
-		local names={}
-		for name,proto in pairs(prototypes.tile) do
-			if terrain.blocked_tile{name=name,prototype=proto} then names[#names+1]=name end
-		end
-		if #names>0 then table.sort(names);hazard_tiles=names end
-	end
-	-- Filter in the engine instead of materializing every grass tile in Lua.
-	for _, tile in pairs(surface.find_tiles_filtered{area=area,name=hazard_tiles}) do
+	for _, tile in pairs(terrain.find_hazard_tiles(surface,area)) do
 		local layers=tile.prototype.collision_mask.layers
 		if layers.lava_tile or layers.empty_space or layers.out_of_map then
 			index.underground_tiles[key(tile.position.x,tile.position.y)]=true

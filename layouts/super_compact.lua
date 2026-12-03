@@ -76,8 +76,8 @@ end
 ---@param self SuperCompactLayout
 ---@param state SuperCompactState
 ---@return PlacementAttempt
-function layout:_placement_attempt(state, attempt)
-	if state._staggered_big_drills then return staggered.attempt(self,state,attempt) end
+function layout:_placement_attempt(state, attempt, rank_only)
+	if state._staggered_big_drills then return staggered.attempt(self,state,attempt,rank_only) end
 	local grid = state.grid
 	local M = state.miner
 	local size, area = M.size, M.area

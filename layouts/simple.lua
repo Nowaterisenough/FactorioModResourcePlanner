@@ -187,9 +187,11 @@ function layout:initialize_grid(state)
 	-- 	return {[m_size]=0, [m_area]=0}
 	-- end
 
-	local grid = {}
-
-	for y = y1, y2 do
+	local first = state._grid_next_y or y1
+	local grid = state._grid_next_y and state.grid or setmetatable({},grid_mt)
+	local rows = max(1,floor(4096 * state.performance_scaling / (x2-x1+1)))
+	local last = min(y2,first+rows-1)
+	for y = first, last do
 		local row = {}
 		grid[y] = row
 		for x = x1, x2 do
@@ -210,7 +212,12 @@ function layout:initialize_grid(state)
 		end
 	end
 
-	state.grid = setmetatable(grid, grid_mt)
+	state.grid = grid
+	if last < y2 then
+		state._grid_next_y = last+1
+		return true
+	end
+	state._grid_next_y = nil
 	state.convolution_cache = {}
 
 	return "preprocess_grid"
@@ -264,7 +271,8 @@ function layout:process_grid(state)
 		end
 		
 		amount = ent.amount
-		x, y = ent.position.x - gx - .5, ent.position.y - gy - .5
+		local position = ent.position
+		x, y = position.x - gx - .5, position.y - gy - .5
 		tx, ty = conv(x, y, c.w, c.h)
 		tx, ty = floor(tx + 1), floor(ty + 1)
 		-- tile = grid:get_tile(tx, ty) --[[@as GridTile]]
@@ -1862,8 +1870,19 @@ end
 function layout:placement_belt_connections(state)
 	local first=state.preview_only and #state._preview_specs+1
 	local create_entity = builder.create_entity_builder(state,{do_deconstruction=true,diagnostic=state.preview_only})
-	for _, belt in ipairs(state.builder_belt_connections or {}) do create_entity(belt) end
-	belt_planner.place_landfill(state,state.builder_belt_connections)
+	local connections=state.builder_belt_connections or {}
+	local next_belt=state._connection_index or 1
+	local last=#connections
+	if not state.preview_only then
+		-- Native ghost creation raises build events. Spread long connections over
+		-- ticks while preserving spec order and the one Undo list for this mine.
+		local budget=max(1,floor(512*(state.performance_scaling or 1)))
+		last=min(last,next_belt+budget-1)
+	end
+	for i=next_belt,last do create_entity(connections[i]) end
+	if last<#connections then state._connection_index=last+1;return true end
+	state._connection_index=nil
+	belt_planner.place_landfill(state,connections)
 	if first then state._output_preview_range={first,#state._preview_specs} end
 	return state.builder_all and "placement_landfill" or "placement_poles"
 end
@@ -1937,7 +1956,7 @@ function layout:placement_landfill(state)
 			right_bottom={c.x2+m.area+1, c.y2+m.area+1}
 		}
 		fill_tiles = {}
-		for _, fill in pairs(surface.find_tiles_filtered{area=area}) do
+		for _, fill in pairs(terrain.find_hazard_tiles(surface,area)) do
 			if terrain.blocked_tile(fill) and not terrain.blocks_tile(fill, state) then fill_tiles[#fill_tiles+1] = fill end
 		end
 		state.fill_tiles = fill_tiles

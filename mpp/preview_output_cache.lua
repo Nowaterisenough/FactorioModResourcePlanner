@@ -8,8 +8,6 @@ local work=require("mpp.preview_construction")
 local cache = {}
 local geometry_revision = 33 -- Place consecutive outlet splitters on adjacent collector pairs.
 
-local hazard_names
-
 local function equal(a,b)
 	if a==b then return true end
 	if type(a)~="table" or type(b)~="table" then return false end
@@ -56,17 +54,9 @@ local function world(state,area,choices)
 			result.entities[row]=(result.entities[row] or 0)+1
 		end
 	end
-	if not hazard_names then
-		hazard_names={}
-		for name,proto in pairs(prototypes.tile) do
-			if terrain.blocked_tile{name=name,prototype=proto} then hazard_names[#hazard_names+1]=name end
-		end
-		table.sort(hazard_names)
-	end
-	if #hazard_names>0 then
-		for _,tile in pairs(state.surface.find_tiles_filtered{area=area,name=hazard_names}) do
-			result.tiles[tile.position.x..","..tile.position.y]=tile.name
-		end
+	for _,tile in pairs(terrain.find_hazard_tiles(state.surface,area)) do
+		local position=tile.position
+		result.tiles[position.x..","..position.y]=tile.name
 	end
 	return result
 end

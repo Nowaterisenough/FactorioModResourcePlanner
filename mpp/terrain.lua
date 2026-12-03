@@ -53,6 +53,21 @@ function terrain.blocked_tile(tile)
 		or (not layers.ground_tile and (layers.object or tile.prototype.default_cover_tile ~= nil))
 end
 
+-- Cache prototype names only. Each caller still queries the current surface
+-- and applies its own fill and obstacle settings to the returned tiles.
+local hazard_names
+function terrain.find_hazard_tiles(surface,area)
+	if not hazard_names and prototypes.tile then
+		hazard_names={}
+		for name,proto in pairs(prototypes.tile) do
+			if terrain.blocked_tile{name=name,prototype=proto} then hazard_names[#hazard_names+1]=name end
+		end
+		table.sort(hazard_names)
+	end
+	if hazard_names and #hazard_names==0 then return {} end
+	return surface.find_tiles_filtered{area=area,name=hazard_names}
+end
+
 function terrain.cover_tile(tile, choices)
 	local layers = tile.prototype.collision_mask.layers
 	if tile.name == "se-space" then return prototypes.tile[choices.space_landfill_choice] end

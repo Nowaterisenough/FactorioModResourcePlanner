@@ -74,7 +74,6 @@ function builder.create_entity_builder(state, opts)
 	local checked_tick=opts.obstacles_checked and state.preview_only and game.tick
 	local placement_checkers={}
 	local function can_place(name,position,direction)
-		if not state.preview_only then return obstacles.can_place(state,name,position,direction) end
 		local key=name..":"..direction
 		local entry=placement_checkers[key]
 		if not entry or entry.tick~=game.tick then
