@@ -3,8 +3,19 @@ local capacity=require("mpp.belt_capacity")
 local rows=require("mpp.beacon_rows")
 local obstacles=require("mpp.obstacles")
 local N,S,W=defines.direction.north,defines.direction.south,defines.direction.west
-local min,max,floor=math.min,math.max,math.floor
+local min,max=math.min,math.max
 local paired={}
+
+-- Miner lanes are sorted by x. Both collectors in a woven corridor share
+-- its physical boundary even when their first receiving columns differ.
+local function row_extent(state,i)
+ local first,last=math.huge,-math.huge
+ for line=i,i+1 do
+  local lane=state.miner_lanes[line]
+  if lane and #lane>0 then first=min(first,lane[1].x);last=max(last,lane[#lane].x) end
+ end
+ return first,last
+end
 
 -- Neighbouring drill columns feed alternating complete belts. Each column
 -- combines its facing drills beside their drops; the other belt tunnels under
@@ -71,6 +82,8 @@ function paired.prepare(state,production,limit,issue)
  state.belts={}
  for i=1,state.miner_lane_count,2 do
   local y=attempt.lane_layout[i].y+M.size
+  local first=row_extent(state,i)
+  local start=first-(state._capacity_beacon_width or 0)-(state.beacon_pipe_gap or 0)-5
   for j,g in ipairs(groups[i]) do
    local x1,x2=math.huge,-math.huge
    for _,lane in ipairs{g.lane1,g.lane2} do for _,m in ipairs(lane) do
@@ -81,7 +94,7 @@ function paired.prepare(state,production,limit,issue)
     local a,b=g.rates[1]/state.belt.speed,g.rates[2]/state.belt.speed
     state.belts[#state.belts+1]={index=#state.belts+1,capacity_row=i,capacity_pair=true,
      has_drills=true,is_output=true,lane1=g.lane1,lane2=g.lane2,
-     x1=x1,x2=x2,x_entry=x1-M.middle,x_end=x2+M.middle,x_start=attempt.sx-(state._capacity_beacon_width or 0)-(state.beacon_pipe_gap or 0)-5,
+     x1=x1,x2=x2,x_entry=x1-M.middle,x_end=x2+M.middle,x_start=start,
      source_y=y,y=y+j-1,turn_x=x1-1,capacity_weave=#groups[i]==2,throughput1=a,throughput2=b,merged_throughput1=a,merged_throughput2=b}
    end
   end
@@ -152,19 +165,29 @@ function paired.poles(state)
   list[#list+1]=spec;G:build_thing_simple(x,y,thing)
   return true
  end
- local join_x=attempt.sx-(state._capacity_beacon_width or 0)-(state.beacon_pipe_gap or 0)-2
- local step=max(1,floor(min(state.pole.wire,state.pole.radius*2)))
+ -- Connect adjacent corridors at the rear edge of the shorter row. The
+ -- relay can reach across a drill from the free side of the shared seam.
+ local stride=state.miner_stride
+ local corridors={}
  local previous
- local columns=state.miner_max_column
- for _,beacon in ipairs(state.builder_beacons or {}) do
-  columns=max(columns,math.ceil((beacon.grid_x-attempt.sx)/state.miner_stride)+1)
+ for i=1,state.miner_lane_count,2 do
+  local first,last=row_extent(state,i)
+  if first<=last then
+   local row={index=i,y=attempt.lane_layout[i].y+M.size,first=first,last=last,rear=last+stride}
+   if previous then
+    local join=min(previous.rear,row.rear)
+    previous.first,previous.last=min(previous.first,join),max(previous.last,join)
+    row.first,row.last=min(first,join),max(last,join)
+    local gap=collector_rows[previous.index] and 2 or 1
+    for py=previous.y+gap,row.y-1 do place(join,py,"pole",state.pole_choice,state.builder_power_poles) end
+   end
+   corridors[#corridors+1]=row;previous=row
+  end
  end
- local lane_count=state._beacon_rows and #attempt.lane_layout or state.miner_lane_count
- for i=1,lane_count,2 do
-  local y=attempt.lane_layout[i].y+M.size
-  for column=1,columns do
-   local x=attempt.sx+(column-1)*state.miner_stride
-   local collector=collector_rows[i] and collector_rows[i][x]
+ for _,row in ipairs(corridors) do
+  local y=row.y
+  for x=row.first,row.last,stride do
+   local collector=collector_rows[row.index] and collector_rows[row.index][x]
    local py=collector and 2*y+1-collector or y
    place(x,py,"pole",state.pole_choice,state.builder_power_poles)
    if state._beacon_rows and state.beacon_pipe_gap>0 then
@@ -172,11 +195,6 @@ function paired.poles(state)
     place(x+M.size,py,"pole",state.pole_choice,state.builder_power_poles)
    end
   end
-  place(join_x,y,"pole",state.pole_choice,state.builder_power_poles)
-  if previous then for py=previous+step,y-1,step do
-   place(join_x,py,"pole",state.pole_choice,state.builder_power_poles)
-  end end
-  previous=y
  end
  -- Fill the one-tile gaps in each beacon column. Corridor poles reach
  -- the drills, but cannot supply the middle of a back-to-back drill block.

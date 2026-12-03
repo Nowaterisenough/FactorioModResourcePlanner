@@ -81,6 +81,47 @@ end
 local function prepare(state,limit)
  return paired.prepare(state,function() return 30 end,limit or 20,function() error("unexpected spacing diagnostic") end)
 end
+-- An L-shaped patch has two short corridors behind the lip of a longer one.
+-- Their power network must stay connected without extending collectors or
+-- placing tunnel endpoints, poles or lamps across the empty notch.
+local function check_recessed_rows()
+ local state=plan_state({11,3,3})
+ local grid=setmetatable({},require("mpp.grid_mt"));state.grid=grid
+ for y=-10,45 do grid[y]={};for x=-10,70 do grid[y][x]={} end end
+ local function proto(size,electric)
+  local r=size/2-.1
+  return {tile_width=size,tile_height=size,electric_energy_source_prototype=electric and {},
+   collision_box={left_top={x=-r,y=-r},right_bottom={x=r,y=r}},has_flag=function() return false end}
+ end
+ prototypes.entity.pole=proto(1);prototypes.entity.drill=proto(5,true)
+ prototypes.entity["small-lamp"]=proto(1)
+ state.coords={gx=0,gy=0,tw=70,th=45};state.direction_choice="west"
+ state.miner_stride=5;state.miner_max_column=11;state.builder_miners={}
+ state.pole_choice="pole";state.pole={wire=9,radius=3.5};state.lamp_choice=true
+ state.belt_choice="belt";state.belt.related_underground_belt="underground";state.belt.underground_reach=11
+ for line,lane in ipairs(state.miner_lanes) do for _,m in ipairs(lane) do
+  if line>2 then m.x=m.x+40 end
+  grid:build_miner(m.x,m.y,4)
+  state.builder_miners[#state.builder_miners+1]={name="drill",grid_x=m.x+2,grid_y=m.y+2}
+ end end
+ check(prepare(state,math.huge)=="prepare_pipe_layout","L-shaped patch changed corridor width")
+ paired.poles(state)
+ check(paired.belts(state,error),"L-shaped collector routing failed")
+ for _,list in ipairs{state.builder_power_poles,state.builder_lamps,state.builder_belts} do
+  for _,spec in ipairs(list) do
+   check(spec.grid_y<state.miner_lanes[3][1].y or spec.grid_x>=39,"short corridor extends across the empty notch")
+  end
+ end
+ local poles=state.builder_power_poles;local queue,seen={poles[1]},{[poles[1]]=true}
+ for _,p in ipairs(queue) do for _,q in ipairs(poles) do
+  if not seen[q] and (p.grid_x-q.grid_x)^2+(p.grid_y-q.grid_y)^2<=state.pole.wire^2 then
+   queue[#queue+1]=q;seen[q]=true
+  end
+ end end
+ check(#queue==#poles,"short corridors form separate power networks")
+end
+check_recessed_rows()
+
 local first=plan_state({2,2})
 check(prepare(first)=="initialize_capacity_layout" and first._capacity_row_gaps[1]==2,"overloaded pair did not reserve two tiles")
 local sparse=plan_state({1,2},first._capacity_row_gaps,2)
