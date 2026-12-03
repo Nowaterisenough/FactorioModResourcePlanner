@@ -4,21 +4,13 @@ Plan mining patches and oil outposts in one interface. Select resources, inspect
 
 ## In-game screenshots / 游戏实测截图
 
-**Choose a belt or chest / 选择传送带或箱子**
+**Nauvis copper · Compact big mining drills / 新地星铜矿 · 紧凑大矿机**
 
-![The collection slot and its belt, chest and quality choices](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/mining-output/chests.png)
+![Nine belts carry copper east from the mine to a three-wagon train. The insets show the ore before construction, the balancer at the bend and the loading station.](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/v1.10.36/docs/examples/loading-stations/compact-nauvis-copper.jpg)
 
-**Direct belts or eight balanced outputs / 直接出带或均分为八路**
+**Nauvis iron · Super-compact big mining drills / 新地星铁矿 · 超紧凑大矿机**
 
-![Direct yellow-belt output beside an eight-lane turbo-belt configuration](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/mining-output/belts.png)
-
-**Copper mine feeding a three-wagon train / 稀疏铜矿向右接三节货厢**
-
-![Two belts carry copper from an L-shaped patch to a station loading three wagons on both sides](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/loading-stations/02-copper-elbow.jpg)
-
-**Super-compact iron mine feeding a four-wagon train / 超紧凑铁矿向上接四节货厢**
-
-![Sixteen belts lead from the iron mine to the loading station, with close-ups of the outlets and train](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/db459cf10779e15d3d8e62774eaef32b10be7be0/docs/examples/loading-stations/03-iron-peanut.jpg)
+![Eleven belts turn north into the balancer and supply a four-wagon train. The insets show the ore before construction, the balancer entrance and the loading station.](https://raw.githubusercontent.com/Nowaterisenough/FactorioModResourcePlanner/v1.10.36/docs/examples/loading-stations/super-compact-nauvis-iron.jpg)
 
 ## Features
 

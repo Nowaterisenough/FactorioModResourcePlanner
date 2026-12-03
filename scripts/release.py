@@ -69,6 +69,14 @@ def release_notes(changelog, version):
     return "\n".join(notes).rstrip() + "\n"
 
 
+def github_release_notes(root, changelog, version):
+    notes = release_notes(changelog, version)
+    supplement = root / "docs" / "releases" / f"v{version}.md"
+    if supplement.is_file():
+        notes += "\n" + supplement.read_text(encoding="utf-8").strip() + "\n"
+    return notes
+
+
 def next_release(root):
     info = json.loads((root / "info.json").read_text(encoding="utf-8-sig"))
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", info["name"]):
@@ -100,7 +108,7 @@ def next_release(root):
             if entries:
                 header.extend([f"  {category}:", *(f"    - {entry}" for entry in entries)])
         changelog = "\n".join(header) + "\n" + changelog
-    notes = release_notes(changelog, info["version"])
+    notes = github_release_notes(root, changelog, info["version"])
     return info, changelog, notes, source
 
 
@@ -145,7 +153,7 @@ def verify(root, output):
     info = json.loads((output / "info.json").read_text(encoding="utf-8"))
     if (info["name"], info["version"]) != (m["name"], m["version"]):
         raise ReleaseError("Release metadata mismatch")
-    if (output / "notes.md").read_text() != release_notes((output / "changelog.txt").read_text(encoding="utf-8"), m["version"]):
+    if (output / "notes.md").read_text() != github_release_notes(root, (output / "changelog.txt").read_text(encoding="utf-8"), m["version"]):
         raise ReleaseError("Release notes do not match the changelog")
     if (output / "SHA256SUMS").read_text() != f"{m['sha256']}  {m['archive']}\n":
         raise ReleaseError("Release checksum file mismatch")
