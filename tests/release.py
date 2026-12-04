@@ -37,6 +37,9 @@ class Portal:
     def sync_listing(self, info, source_url, description):
         self.listing = (info["title"], source_url, description)
 
+    def sync_gallery(self, name, paths):
+        self.gallery = (name, paths)
+
     def authorize_upload(self, manifest):
         if self.invalid_key:
             raise release.ReleaseError("InvalidApiKey")
@@ -369,6 +372,26 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn(f'name="tags"\r\n\r\n{tag}\r\n'.encode(), body)
         self.assertNotIn(b'name="faq"', body)
         self.assertNotIn(b'name="homepage"', body)
+
+    def test_gallery_retry_uploads_only_the_missing_image_and_checks_visibility(self):
+        client = release.Factorio("upload-key", "edit-key")
+        paths = [self.base / name for name in ("copper.jpg", "iron.jpg")]
+        for path in paths:
+            path.write_bytes(path.name.encode())
+        copper, iron = [hashlib.sha1(path.read_bytes()).hexdigest() for path in paths]
+        before = {"images": [{"id": "manually-added"}, {"id": copper}]}
+        after = {"images": [*before["images"], {"id": iron}]}
+        signed = "https://uploads.factorio.com/signed"
+        with patch.object(client, "details", side_effect=[before, before, after, after]), patch.object(release.time, "sleep"):
+            with patch.object(client, "json", side_effect=[{"upload_url": signed}, {"id": iron}]) as api:
+                client.sync_gallery("test-mod", paths)
+                client.sync_gallery("test-mod", paths)
+        init, upload = api.call_args_list
+        self.assertTrue(init.args[0].endswith("/mods/images/add"))
+        self.assertEqual(init.args[2]["Authorization"], "Bearer edit-key")
+        self.assertEqual(upload.args[0], signed)
+        self.assertIn(b'name="image"; filename="iron.jpg"', upload.args[1])
+        self.assertNotIn("Authorization", upload.args[2])
 
     def test_upload_waits_for_delayed_portal_visibility_without_reuploading(self):
         m = self.prepare()

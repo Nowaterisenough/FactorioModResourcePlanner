@@ -20,6 +20,7 @@
 - 添加 Actions repository secret **`FACTORIO_API_KEY`**，使用具有 **`ModPortal: Upload Mods`** 权限的模组站 API key。不要把 key 写入 workflow、日志或仓库文件。
 - 首次创建模组条目需要 **`ModPortal: Publish Mods`** 权限。可在 `FACTORIO_API_KEY` 上启用，或将单独的发布密钥保存为 `FACTORIO_PUBLISH_API_KEY`。
 - 发布时会同步模组站的展示名称、主页、源码链接，以及 `info.json` 中的简介和 `docs/mod_portal_description.md` 中的中英文正文。首次同步或更名时需要 **`ModPortal: Edit Mods`** 权限，可为 `FACTORIO_API_KEY` 授予该权限，或另设仓库密钥 `FACTORIO_EDIT_API_KEY`。
+- 发布脚本还会将 `GALLERY_SCREENSHOTS` 中的截图上传到门户的图片轮播区。图库使用同一项编辑权限，重复发布会跳过已收录的截图。
 - `GITHUB_TOKEN` 由 GitHub 自动提供。发布 job 请求 `contents: write`，用于推送版本提交、标签和创建 Release。
 - 如果启用分支保护或仓库规则，必须允许此工作流向 `main` 写入版本提交和创建版本标签。禁止直接推送的规则会使发布停止。
 - workflow 位于 [`.github/workflows/release.yml`](../.github/workflows/release.yml)。本地 `secret/`、`dist/`、测试和 CI 文件不进入模组 ZIP。

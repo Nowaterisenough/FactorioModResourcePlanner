@@ -18,6 +18,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 SEPARATOR = "-" * 99
+GALLERY_SCREENSHOTS = (
+    "docs/examples/loading-stations/compact-nauvis-copper.jpg",
+    "docs/examples/loading-stations/super-compact-nauvis-iron.jpg",
+)
 spec = importlib.util.spec_from_file_location("package_mod", ROOT / "scripts/package_mod.py")
 package_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package_mod)
@@ -208,7 +212,7 @@ class Factorio:
             hint = "; FACTORIO_API_KEY needs a valid key with ModPortal: Upload Mods permission" if code == "InvalidApiKey" else ""
             if operation == "first publication" and (code == "InvalidApiKey" or exc.code in (401, 403)):
                 hint = "; FACTORIO_PUBLISH_API_KEY or FACTORIO_API_KEY needs ModPortal: Publish Mods permission"
-            if operation == "listing update" and exc.code in (401, 403):
+            if operation in ("listing update", "gallery upload initialization") and exc.code in (401, 403):
                 hint = "; FACTORIO_EDIT_API_KEY or FACTORIO_API_KEY needs ModPortal: Edit Mods permission"
             raise ReleaseError(f"Factorio {operation} returned HTTP {exc.code}{detail}{hint}") from None
         except (error.URLError, TimeoutError, ValueError):
@@ -274,13 +278,49 @@ class Factorio:
                          parse.urlencode({"mod": m["name"]}).encode(),
                          {"Authorization": "Bearer " + key, "Content-Type": "application/x-www-form-urlencoded"},
                          operation="first publication" if self.new_listing else "upload initialization")
+        self.upload_url = self.upload_destination(init)
+
+    @staticmethod
+    def upload_destination(init):
         url = init.get("upload_url", "")
         destination = parse.urlsplit(url)
         if (destination.scheme != "https" or not destination.hostname
                 or not (destination.hostname == "factorio.com" or destination.hostname.endswith(".factorio.com"))
                 or destination.username or destination.password or destination.port not in (None, 443)):
             raise ReleaseError("Unexpected Factorio upload destination")
-        self.upload_url = url
+        return url
+
+    def sync_gallery(self, name, paths):
+        def visible_ids():
+            return {image["id"] for image in self.details(name)["images"]}
+
+        visible = visible_ids()
+        wanted = set()
+        for path in paths:
+            image = path.read_bytes()
+            image_id = hashlib.sha1(image).hexdigest()
+            wanted.add(image_id)
+            if image_id in visible:
+                continue
+            init = self.json("https://mods.factorio.com/api/v2/mods/images/add",
+                             parse.urlencode({"mod": name}).encode(),
+                             {"Authorization": "Bearer " + self.edit_key,
+                              "Content-Type": "application/x-www-form-urlencoded"},
+                             operation="gallery upload initialization")
+            boundary = uuid.uuid4().hex
+            body = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{path.name}"\r\n'
+                    'Content-Type: image/jpeg\r\n\r\n').encode() + image + f"\r\n--{boundary}--\r\n".encode()
+            uploaded = self.json(self.upload_destination(init), body,
+                                 {"Content-Type": f"multipart/form-data; boundary={boundary}"}, operation="gallery upload")
+            if uploaded.get("id") != image_id:
+                raise ReleaseError("Factorio did not confirm the uploaded screenshot's SHA-1")
+        if wanted <= visible:
+            return
+        for delay in (0, 2, 4, 8, 16, 30):
+            time.sleep(delay)
+            if wanted <= visible_ids():
+                return
+        raise ReleaseError("Factorio gallery images not yet visible; rerun to verify")
 
     def upload(self, m, archive):
         if self.upload_url is None:
@@ -462,6 +502,7 @@ def publish(root, output, portal, github):
         info = json.loads((output / "info.json").read_text(encoding="utf-8"))
         description = (root / "docs/mod_portal_description.md").read_text(encoding="utf-8")
         portal.sync_listing(info, f"https://github.com/{github.repository}", description)
+        portal.sync_gallery(info["name"], [root / path for path in GALLERY_SCREENSHOTS])
     result = (f"Published **{m['tag']}** at `{commit}`.\n\n"
               f"- [GitHub Release](https://github.com/{github.repository}/releases/tag/{m['tag']})\n"
               f"- [Factorio Mod Portal](https://mods.factorio.com/mod/{m['name']})\n")
