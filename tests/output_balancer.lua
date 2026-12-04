@@ -157,6 +157,20 @@ for n=1,8 do for m=1,8 do
 	else verify(n,m,"transport-belt") end
 end end
 for _,pair in ipairs{{1,16},{4,16},{8,16},{16,8},{16,16},{3,12},{12,6},{9,8},{8,9},{1,32},{32,8}} do verify(pair[1],pair[2]) end
+for _,belt in ipairs{"fast-transport-belt","express-transport-belt"} do
+	verify(12,4,belt)
+	local layout=assert(balancer.entrance_geometry(12,4,belt))
+	assert(layout.source_label=="12-4 TU balancer" and #layout.inputs==12)
+end
+-- Missing 9..16-input designs use the square core and expose only the requested ports.
+for _,belt in ipairs{"transport-belt","fast-transport-belt","express-transport-belt"} do
+	for _,mode in ipairs{"mine","station"} do
+		local square=assert(balancer.entrance_geometry(16,16,belt,mode))
+		local fallback=assert(balancer.entrance_geometry(11,4,belt,mode))
+		assert(fallback.source_label==square.source_label and #fallback.inputs==11)
+		verify(11,4,belt,mode)
+	end
+end
 for _,pair in ipairs{{26,24},{31,23}} do
 	verify(pair[1],pair[2])
 	local layout=assert(balancer.geometry(pair[1],pair[2],"express-transport-belt"))

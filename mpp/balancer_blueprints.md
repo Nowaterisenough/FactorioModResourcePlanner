@@ -1,7 +1,7 @@
 # Balancer Blueprint Sources
 
-`balancer_matrix.lua` is an explicit 8-by-8 lookup of fixed construction
-blueprints. Its primary source is the user's exported `1-128` balancer book,
+`balancer_matrix.lua` covers every 1..8 input/output pair and an exact 12-to-4
+template. The primary source for the 1..8 pairs is the user's exported `1-128` balancer book,
 received on 2026-10-10. The original export's SHA-256 (without trailing newline)
 is `3132efb1470623bf30e2088a4c4a89714598acc657e29952a8a7383e30bd377f`.
 The unchanged 72 blueprints with 1..8 inputs and outputs are retained in
@@ -16,6 +16,18 @@ Runtime adds one output belt per channel to expose the connection interface. It 
 not add balancing stages or use a blueprint with surplus inputs. For example,
 2-to-8 uses `2_8_balancer` (21 source entities, including 7 splitters), and
 1-to-1 and 2-to-2 retain the source lane-balancing structures.
+
+For exactly 12 inputs and 4 outputs the planner prefers Raynquist's `12-4 TU balancer`
+from the [fall 2025 book](https://factoriobin.com/post/cgn0od). The source string is
+in `tests/fixtures/balancers/raynquist_12_4_tu.txt`. Its longest underground connection
+is seven tiles, within the reach of red, blue and turbo belts.
+
+For 9..16 inputs and 1..16 outputs, the planner looks up the requested pair
+at the selected belt tier. If there is no exact template, it adapts a 16-to-16
+core to the requested ports. A belt tier without a compatible 16-to-16 reference
+uses two compatible 8-to-8 cores with a mixing stage. In a blue-belt test of the
+12-to-4 TU template with the first input disconnected, all four outputs stayed
+full while the remaining inputs drained at different rates.
 
 Exact-count tier alternatives and the larger layouts in
 `balancer_blueprints.lua` come from Raynquist's balancer designs, collected and

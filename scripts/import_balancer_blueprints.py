@@ -15,7 +15,7 @@ def walk(v):
  elif 'blueprint_book' in v:
   for child in v['blueprint_book'].get('blueprints',[]):walk(child)
 def inspect(b,strict=False):
- n,m=map(int,re.match(r'(\d+)_(\d+)',b['label']).groups());entities=[];cells={}
+ n,m=map(int,re.match(r'(\d+)[_-](\d+)',b['label']).groups());entities=[];cells={}
  for raw in b['entities']:
   name=raw['name'];kind='splitter' if name.endswith('splitter') else 'underground' if name.endswith('underground-belt') else 'belt' if name.endswith('transport-belt') else None
   if not kind:continue

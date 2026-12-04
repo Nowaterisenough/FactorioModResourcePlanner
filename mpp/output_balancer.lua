@@ -41,7 +41,10 @@ end
 local reference_layouts = require("mpp.balancer_blueprints")
 local matrix_layouts = require("mpp.balancer_matrix")
 local function choose_matrix(inputs,outputs,reach)
-	for _,entry in ipairs(matrix_layouts[inputs][outputs]) do
+	local row=matrix_layouts[inputs]
+	local variants=row and row[outputs]
+	if not variants then return end
+	for _,entry in ipairs(variants) do
 		if entry.reach<=reach then return entry end
 	end
 end
@@ -63,10 +66,11 @@ local function single_tier_tunnels(entry)
  single_tier_cache[entry]=true;return true
 end
 
-local function choose_reference(inputs,outputs,reach,matrix)
+local function choose_reference(inputs,outputs,reach,matrix,exact_inputs)
 	local best,best_score
 	for _,entry in ipairs(reference_layouts) do
-		if not entry.disabled and entry.n>=inputs and entry.m==outputs and entry.reach<=reach and single_tier_tunnels(entry) then
+		if not entry.disabled and entry.n>=inputs and entry.m==outputs and entry.reach<=reach
+			and (not exact_inputs or entry.n==inputs) and single_tier_tunnels(entry) then
 			local min_x,max_x,min_y,max_y=math.huge,-math.huge,math.huge,-math.huge
 			for _,e in ipairs(entry.entities) do min_x=math.min(min_x,e[2]);max_x=math.max(max_x,e[2]);min_y=math.min(min_y,e[3]);max_y=math.max(max_y,e[3]) end
 			local area=(max_x-min_x+1)*(max_y-min_y+1)
@@ -160,11 +164,12 @@ local function geometry(inputs, outputs, belt_name, preference)
 		cache[cache_key]=result
 		return result
 	end
-	local exact=inputs<=8 and outputs<=8
-	local entry
-	if exact then entry=choose_matrix(inputs,outputs,reach)
-	else entry=choose_reference(inputs,outputs,reach,matrix) end
-	if exact and not entry then return nil,{"mpp.output_balance_reference_equipment",inputs,outputs} end
+	local use_16_fallback=inputs>=9 and inputs<=16 and outputs<=16
+	local entry=choose_matrix(inputs,outputs,reach)
+	if not entry then
+		if inputs<=8 and outputs<=8 then return nil,{"mpp.output_balance_reference_equipment",inputs,outputs} end
+		entry=choose_reference(inputs,outputs,reach,matrix,use_16_fallback)
+	end
 	-- Keep return paths beside the square core instead of crossing the whole
 	-- input bundle. Lower-tier belts use the compatible compositional core.
 	if outputs==24 and (inputs>6 or not matrix and not entry) then
@@ -211,10 +216,9 @@ local function geometry(inputs, outputs, belt_name, preference)
 	local width=1
 	while width<math.max(inputs,outputs) do width=width*2 end
 	if adapting then
-		entry=choose_reference(width,width,reach,matrix)
-		if not entry and width>32 and width<=128 then
-			-- Six feeds per wagon can exceed the old 32-output book. Build a
-			-- square core without reducing the number of carrying channels.
+		entry=choose_reference(width,width,reach,matrix,use_16_fallback)
+		if not entry and (use_16_fallback or (width>32 and width<=128)) then
+			-- Compose the requested square when the book has none for this belt tier.
 			local half,err=geometry(width/2,width/2,belt_name,"matrix")
 			if not half then return nil,err end
 			entry=wide.reference(width,half,belt_name,splitter,underground)
