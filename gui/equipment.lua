@@ -31,8 +31,9 @@ local function mark_empty(button, size)
 	button.style.horizontal_align='center'; button.style.vertical_align='center'
 end
 
-local section_keys={mining_output='mpp.mining_output_label',ore_filter_resource='mpp.preference_ore_filtering',lamp='entity-name.small-lamp',['heat-pipe']='entity-name.heat-pipe',['pipe-to-ground']='entity-name.pipe-to-ground'}
-local toggle_defaults={pipe='pipe',lamp='small-lamp',['pipe-to-ground']='pipe-to-ground',['heat-pipe']='heat-pipe'}
+local lightning=require("mpp.lightning_rods")
+local section_keys={lightning_rod="entity-name.lightning-rod",mining_output='mpp.mining_output_label',ore_filter_resource='mpp.preference_ore_filtering',lamp='entity-name.small-lamp',['heat-pipe']='entity-name.heat-pipe',['pipe-to-ground']='entity-name.pipe-to-ground'}
+local toggle_defaults={lightning_rod="lightning-rod",pipe='pipe',lamp='small-lamp',['pipe-to-ground']='pipe-to-ground',['heat-pipe']='heat-pipe'}
 local oil_local={['heat-pipe']=true,['pipe-to-ground']=true}
 local function category_options(data,role)
 	local layout=algorithm.get_mining_layout(data)
@@ -165,6 +166,7 @@ end
 function picker.toggle(data,role,enabled)
 	if role=='pipe' then data.choices.pipes_enabled_choice=enabled
 	elseif role=='lamp' then data.choices.lamp_choice=enabled
+	elseif role=='lightning_rod' then data.choices.lightning_rod_choice=enabled
 	else
 		local settings=oil.get(data);local key=role..'_choice'
 		settings.last_optional=settings.last_optional or {}
@@ -174,6 +176,18 @@ function picker.toggle(data,role,enabled)
 			local first=oil.get_section(role).values[1];name=first and first.name or 'none'
 		end
 		settings.choices[key]=name
+	end
+end
+
+function picker.refresh_protection(player,data)
+	local row=data.gui.protection_row
+	if not row or not row.valid then return end
+	local rod=data.gui.equipment_rows.lightning_rod
+	row.visible=lightning.available(player.surface)
+	if row.visible then
+		rod.button.sprite="entity/lightning-rod"
+		rod.button.toggled=data.choices.lightning_rod_choice==true
+		rod.button.tooltip={"mpp.lightning_rod_tooltip"}
 	end
 end
 

@@ -18,7 +18,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 35
+local workflow_version = 36
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -478,6 +478,10 @@ function gui.create_interface(player)
 		equipment.add_accessory(accessories,player_data,role)
 	end
 
+	local protection=layout_fields.add{type="flow",direction="horizontal"}
+	equipment.add_accessory(protection,player_data,"lightning_rod")
+	player_gui.protection_row=protection
+
 	do -- layout selection
 		layout_row.add{type="label",caption={"mpp.layout_short"}}.style.width=62
 
@@ -729,6 +733,7 @@ end
 ---@param player_data PlayerData
 function gui.update_terrain_warnings(player)
 	local data = storage.players[player.index]
+	if data and data.gui then equipment.refresh_protection(player,data) end
 	local selections = data and data.gui and data.gui.selections and data.gui.selections.misc
 	if not selections or not selections.fill_water or not selections.fill_water.valid then return end
 	local warnings, materials = fill_warnings.for_player(player, data.choices)

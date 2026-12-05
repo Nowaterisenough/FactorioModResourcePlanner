@@ -1,3 +1,4 @@
+local lightning_rods = require("mpp.lightning_rods")
 local mining_output = require("mpp.mining_output")
 local ore_filter = require("mpp.ore_filter")
 local enums = require("mpp.enums")
@@ -189,6 +190,7 @@ local function create_state(event)
 	for k, v in pairs(player_choices) do
 		state[k] = util.copy(v)
 	end
+	if state.lightning_rod_choice then state.lightning_rod_choice=lightning_rods.available(state.surface) end
 	state.layout_choice=mining_output.layout(state)
 	if mining_output.uses_chests(state) then
 		state.belt_merge_choice,state.belt_planner_choice=false,false

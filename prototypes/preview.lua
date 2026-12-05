@@ -1,6 +1,6 @@
 local directions={"north","east","south","west"}
 local types={"mining-drill","transport-belt","underground-belt","electric-pole","pipe","pipe-to-ground",
-	"heat-pipe","beacon","lamp","container","logistic-container","inserter","assembling-machine","furnace",
+	"heat-pipe","lightning-attractor","beacon","lamp","container","logistic-container","inserter","assembling-machine","furnace",
 	"splitter","pump","storage-tank","straight-rail","train-stop","rail-signal","rail-chain-signal","locomotive","cargo-wagon"}
 local belt_indexes={east=1,west=2,north=3,south=4,east_to_north=5,north_to_east=6,
 	west_to_north=7,north_to_west=8,south_to_east=9,east_to_south=10,south_to_west=11,west_to_south=12,
@@ -69,6 +69,7 @@ local function machine_layers(proto,graphics,direction,direction_index)
 		if layer.always_draw and (layer.secondary_draw_order or 0)<0 then visual(layer) end
 	end
 	local source=graphics and (graphics.idle_animation or graphics.animation)
+		or (proto.chargable_graphics and proto.chargable_graphics.picture)
 		or proto.animation or proto.animations or proto.picture_off or proto.picture or proto.pictures
 	if not source and graphics and graphics.animation_list and graphics.animation_list[1] then source=graphics.animation_list[1].animation end
 	if source then collect(source[direction] or source.single or source,layers,direction_index) end

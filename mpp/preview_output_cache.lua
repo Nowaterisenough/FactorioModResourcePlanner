@@ -98,7 +98,7 @@ local function environment(state,data)
 end
 
 function cache.begin(state)
-	if not state.preview_only or state._force_build_mode or state._preview_environment or state._apply_environment
+	if state.lightning_rod_choice or not state.preview_only or state._force_build_mode or state._preview_environment or state._apply_environment
 		or state.layout_choice=="blueprints" or state.layout_choice=="oil" then return end
 	local data=storage.players[state.player.index]
 	if not data or not data.preview then return end

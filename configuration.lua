@@ -163,6 +163,7 @@ conf.default_config = {
 		space_belt_choice = "se-space-transport-belt",
 		space_belt_quality_choice = "normal",
 		lamp_choice = false,
+		lightning_rod_choice = false,
 		lamp_entity_choice = "small-lamp",
 		lamp_quality_choice = "normal",
 		logistics_choice = "passive-provider-chest",

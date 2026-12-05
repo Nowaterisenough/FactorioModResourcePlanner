@@ -1,6 +1,7 @@
 local floor, ceil = math.floor, math.ceil
 local min, max = math.min, math.max
 
+local lightning_rods = require("mpp.lightning_rods")
 local mpp_util = require("mpp.mpp_util")
 
 ---@class Layout
@@ -96,7 +97,11 @@ end
 ---@param state State
 function layout:tick(state)
 	state.tick = state.tick + 1
-	return self[state._callback](self, state)
+	local result = self[state._callback](self, state)
+	if result==false and state.lightning_rod_choice and not state.preview_error then
+		lightning_rods.place(state)
+	end
+	return result
 end
 
 ---@param self Layout
