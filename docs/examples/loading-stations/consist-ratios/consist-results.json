@@ -1,0 +1,621 @@
+{
+  "cases": [
+    {
+      "formation": "1-1",
+      "front_locomotives": 1,
+      "wagons": 1,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 10,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 21,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -27,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 500,
+      "wagons_checked": 5
+    },
+    {
+      "formation": "1-2",
+      "front_locomotives": 1,
+      "wagons": 2,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 20,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 25,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -31,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 1000,
+      "wagons_checked": 10
+    },
+    {
+      "formation": "1-4",
+      "front_locomotives": 1,
+      "wagons": 4,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 40,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 33,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -37,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 2000,
+      "wagons_checked": 20
+    },
+    {
+      "formation": "1-8",
+      "front_locomotives": 1,
+      "wagons": 8,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 80,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 47,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -53,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 4000,
+      "wagons_checked": 40
+    },
+    {
+      "formation": "2-1",
+      "front_locomotives": 2,
+      "wagons": 1,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 10,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 21,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -35,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 500,
+      "wagons_checked": 5
+    },
+    {
+      "formation": "2-2",
+      "front_locomotives": 2,
+      "wagons": 2,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 20,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 25,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -37,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 1000,
+      "wagons_checked": 10
+    },
+    {
+      "formation": "2-4",
+      "front_locomotives": 2,
+      "wagons": 4,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 40,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 31,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -45,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 2000,
+      "wagons_checked": 20
+    },
+    {
+      "formation": "2-8",
+      "front_locomotives": 2,
+      "wagons": 8,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 80,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 45,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -61,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 4000,
+      "wagons_checked": 40
+    },
+    {
+      "formation": "4-1",
+      "front_locomotives": 4,
+      "wagons": 1,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 10,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 21,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -49,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 500,
+      "wagons_checked": 5
+    },
+    {
+      "formation": "4-2",
+      "front_locomotives": 4,
+      "wagons": 2,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 20,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 25,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -51,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 1000,
+      "wagons_checked": 10
+    },
+    {
+      "formation": "4-4",
+      "front_locomotives": 4,
+      "wagons": 4,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 40,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 31,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -59,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 2000,
+      "wagons_checked": 20
+    },
+    {
+      "formation": "4-8",
+      "front_locomotives": 4,
+      "wagons": 8,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 80,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 45,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -75,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 4000,
+      "wagons_checked": 40
+    },
+    {
+      "formation": "1-3",
+      "front_locomotives": 1,
+      "wagons": 3,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 30,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 27,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -35,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 1500,
+      "wagons_checked": 15
+    },
+    {
+      "formation": "2-6",
+      "front_locomotives": 2,
+      "wagons": 6,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 60,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 39,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -51,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 3000,
+      "wagons_checked": 30
+    },
+    {
+      "formation": "1-7",
+      "front_locomotives": 1,
+      "wagons": 7,
+      "rear_locomotives": 0,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 70,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 43,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -49,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 3500,
+      "wagons_checked": 35
+    },
+    {
+      "formation": "1-9",
+      "front_locomotives": 1,
+      "wagons": 9,
+      "rear_locomotives": 0,
+      "original_patch_fits": false,
+      "patch_width": 141,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 90,
+      "exited": 5,
+      "ore_tiles": 7159,
+      "entry": {
+        "x": 49,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -55,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 4500,
+      "wagons_checked": 45
+    },
+    {
+      "formation": "1-4-1",
+      "front_locomotives": 1,
+      "wagons": 4,
+      "rear_locomotives": 1,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 40,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 39,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -37,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 2000,
+      "wagons_checked": 20
+    },
+    {
+      "formation": "2-4-1",
+      "front_locomotives": 2,
+      "wagons": 4,
+      "rear_locomotives": 1,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 40,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 39,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -45,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 2000,
+      "wagons_checked": 20
+    },
+    {
+      "formation": "2-8-2",
+      "front_locomotives": 2,
+      "wagons": 8,
+      "rear_locomotives": 2,
+      "original_patch_fits": true,
+      "patch_width": 43,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 80,
+      "exited": 5,
+      "ore_tiles": 2205,
+      "entry": {
+        "x": 59,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -61,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 4000,
+      "wagons_checked": 40
+    },
+    {
+      "formation": "4-16",
+      "front_locomotives": 4,
+      "wagons": 16,
+      "rear_locomotives": 0,
+      "original_patch_fits": false,
+      "patch_width": 141,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 160,
+      "exited": 5,
+      "ore_tiles": 7159,
+      "entry": {
+        "x": 73,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -101,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 8000,
+      "wagons_checked": 80
+    },
+    {
+      "formation": "8-16-8",
+      "front_locomotives": 8,
+      "wagons": 16,
+      "rear_locomotives": 8,
+      "original_patch_fits": false,
+      "patch_width": 141,
+      "patch_height": 53,
+      "tracks": 5,
+      "drills": 160,
+      "exited": 5,
+      "ore_tiles": 7159,
+      "entry": {
+        "x": 129,
+        "y": 39,
+        "width": 13,
+        "direction": 0
+      },
+      "exit": {
+        "x": -129,
+        "y": 39,
+        "width": 13,
+        "direction": 8
+      },
+      "min_per_wagon": 100,
+      "max_per_wagon": 100,
+      "total_items": 8000,
+      "wagons_checked": 80
+    }
+  ],
+  "sample_ticks": 600,
+  "mining_productivity_bonus": 0,
+  "loading_sides": 2,
+  "fuel": "rocket-fuel",
+  "factorio_version": "2.1.25",
+  "resource_planner_version": "1.10.37",
+  "package_sha256": "3d998ba52f7a9d1e103f7a8a657d75e71b012e528f380cbad266415932559461",
+  "method": "One train per same-named stop. Occupy all five, measure inventory changes for 600 ticks, then dispatch the trains through the common exit to the downstream stop. Formation is front locomotives, cargo wagons, optional rear locomotives."
+}
