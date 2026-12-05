@@ -82,6 +82,22 @@ function station.equipment_choice(choices, kind)
 	return options.names[name] and name or options.default, quality
 end
 
+function station.cargo_center(choices,index)
+	return 3+7*((choices.output_locomotive_count_choice or 2)+index-1)
+end
+
+function station.add_track(choices,add)
+	local left=-4
+	local cars=(choices.output_locomotive_count_choice or 2)+(choices.output_wagon_count_choice or 4)+(choices.output_rear_count_choice or 0)
+	local right=math.ceil((7*cars+2)/2)*2
+	for x=left,right,2 do add("straight-rail",x,0,E,{station_rail=true}) end
+	add("train-stop",0,-2,W,{station_control=true,station_name="Resource loading"})
+	if prototypes.entity["rail-signal"] and prototypes.entity["rail-chain-signal"] then
+		add("rail-signal",left+2.5,-1.5,E,{station_control=true,station_signal=true})
+		add("rail-chain-signal",right-2.5,-1.5,E,{station_control=true,station_signal=true})
+	end
+end
+
 function station.geometry(inputs,choices,belt_name,weights)
 	if not station.valid_choices(choices) then return nil,{"mpp.output_station_count_error",station.max_locomotives,station.max_wagons} end
 	local heads,wagons=choices.output_locomotive_count_choice or 2,choices.output_wagon_count_choice or 4
@@ -105,7 +121,7 @@ function station.geometry(inputs,choices,belt_name,weights)
 	end
 	local specs,keepout={},{}
 	local underground=util.belt_struct(belt_name).related_underground_belt
-	local function cargo_x(i) return 3+7*(heads+i-1) end
+	local function cargo_x(i) return station.cargo_center(choices,i) end
 	-- Keep the belt module beside the wagons; locomotives may project beyond it.
 	local bx,by=cargo_x(1)-outputs-3.5,-8.5-wagons
 	if double and bx<=.5 and bx+wagons-1>=-.5 then bx=-wagons-1.5 end
@@ -199,14 +215,7 @@ function station.geometry(inputs,choices,belt_name,weights)
 			end
 		end
 	end
-	local left=-4
-	local right=math.ceil((7*(heads+wagons+(choices.output_rear_count_choice or 0))+2)/2)*2
-	for x=left,right,2 do add("straight-rail",x,0,E,{station_rail=true}) end
-	add("train-stop",0,-2,W,{station_control=true,station_name="Resource loading"})
-	if prototypes.entity["rail-signal"] and prototypes.entity["rail-chain-signal"] then
-		add("rail-signal",left+2.5,-1.5,E,{station_control=true,station_signal=true})
-		add("rail-chain-signal",right-2.5,-1.5,E,{station_control=true,station_signal=true})
-	end
+	station.add_track(choices,add)
 	for _,side in ipairs(double and {-1,1} or {-1}) do
 		-- Vanilla inserters pick up to the north and drop to the south at direction zero.
 		local direction=side==-1 and N or S

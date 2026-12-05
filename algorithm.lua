@@ -44,6 +44,7 @@ for _,base in ipairs{layouts.simple,layouts.pipe} do
 	chests.finish=layouts.logistics.finish
 	layouts[chests.name]=chests
 end
+require_layout("direct_train")
 require_layout("blueprints")
 require_layout("oil")
 layouts.beacon_rows = require("layouts.beacon_rows")
@@ -192,7 +193,7 @@ local function create_state(event)
 	end
 	if state.lightning_rod_choice then state.lightning_rod_choice=lightning_rods.available(state.surface) end
 	state.layout_choice=mining_output.layout(state)
-	if mining_output.uses_chests(state) then
+	if mining_output.local_collection(state) then
 		state.belt_merge_choice,state.belt_planner_choice=false,false
 		state.output_station_choice,state.output_balance_choice=false,false
 		state.belt_target=nil

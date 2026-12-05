@@ -19,7 +19,7 @@ end
 function beacons.enabled(state)
 	local proto=prototypes.entity[state.beacon_choice or "none"]
 	local miner=prototypes.entity[state.miner_choice]
-	return proto and proto.type=="beacon" and miner~=nil and state.layout_choice~="blueprints" and state.layout_choice~="oil"
+	return proto and proto.type=="beacon" and miner~=nil and state.layout_choice~="direct_train" and state.layout_choice~="blueprints" and state.layout_choice~="oil"
 		and not (miner and miner.effect_receiver and not miner.effect_receiver.uses_beacon_effects)
 end
 

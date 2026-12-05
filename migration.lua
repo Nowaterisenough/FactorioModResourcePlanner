@@ -73,6 +73,10 @@ local function repair_player(data)
 		if missing(kind,data.choices[key]) then data.choices[key]=conf.default_config.choices[key] end
 	end
 	if missing("entity",data.choices.space_belt_choice) then data.choices.space_belt_choice=data.choices.belt_choice end
+	if data.choices.mining_layout_choice=="direct_train" and not prototypes.entity["big-mining-drill"] then
+		data.choices.mining_layout_choice="simple"
+		if data.choices.layout_choice=="direct_train" then data.choices.layout_choice="simple" end
+	end
 	local chosen=data.choices.blueprint_choice
 	if chosen then
 		local cached=chosen.valid and chosen.valid_for_read and data.blueprints.cache[chosen.item_number]

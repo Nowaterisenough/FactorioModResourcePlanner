@@ -2,7 +2,7 @@ local util = require("mpp.mpp_util")
 local obstacles = require("mpp.obstacles")
 local renderer = {}
 local N,E,S,W,ROTATION = defines.direction.north,defines.direction.east,defines.direction.south,defines.direction.west,16
-local names={[N]="north",[E]="east",[S]="south",[W]="west"}
+local names={[2]="northeast",[6]="southeast",[10]="southwest",[14]="northwest",[N]="north",[E]="east",[S]="south",[W]="west"}
 local directions={N,E,S,W}
 local rail_layers={"rail-stone-path-lower","rail-stone-path","rail-tie","rail-screw","rail-metal"}
 local pipe_shapes={[0]="single",[1]="ending_up",[2]="ending_right",[4]="ending_down",[8]="ending_left",
@@ -105,7 +105,8 @@ local function artwork(spec,tile,variant)
 			index=index+1
 		end
 	end
-	if not tile and entity_shape(spec.inner_name).type=="straight-rail" then
+	local kind=not tile and entity_shape(spec.inner_name).type
+	if kind=="straight-rail" or kind=="curved-rail-a" or kind=="curved-rail-b" or kind=="half-diagonal-rail" then
 		-- Native rail layers keep neighboring beds below every tie and metal segment.
 		for _,layer in ipairs(rail_layers) do append(prefix..(names[direction] or "north").."-"..layer.."-",sx,sy,0,layer) end
 	end

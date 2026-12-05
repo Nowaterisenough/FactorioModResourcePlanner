@@ -16,6 +16,10 @@ function output.uses_chests(choices)
 	return arrangements[name]~=nil or (chest_layouts[name]~=nil and choices.mining_output_choice=="chest")
 end
 
+function output.local_collection(choices)
+	return choices.layout_choice=="direct_train" or output.uses_chests(choices)
+end
+
 function output.layout(choices)
 	local name=choices.layout_choice
 	return output.uses_chests(choices) and (chest_layouts[name] or name) or name

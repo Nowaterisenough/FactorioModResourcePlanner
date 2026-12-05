@@ -489,7 +489,7 @@ function gui.create_interface(player)
 		local index = 1
 		player_gui.layout_values = {}
 		for _, layout in ipairs(layouts) do
-			if layout.name ~= "oil" then
+			if layout.name ~= "oil" and (layout.name ~= "direct_train" or prototypes.entity["big-mining-drill"]) then
 				choices:push(mining_output.available(layout.name) and {"mpp.settings_layout_choice_"..layout.name} or layout.translation)
 				player_gui.layout_values[#choices] = layout.name
 				if algorithm.get_mining_layout(player_data).name == layout.name then index = #choices end
@@ -579,6 +579,7 @@ function gui.create_interface(player)
 	terrain.section_label.visible=false
 	create_setting_section(player_data,other,"debugging")
 	local output_row=output.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+	player_gui.output_mode_row=output_row
 	player_gui.output_modes={}
 	for _,mode in ipairs{{"direct","mpp.output_direct"},{"balance","mpp.output_balance_label"},{"station","mpp.output_station_label"}} do
 		player_gui.output_modes[mode[1]]=output_row.add{type="radiobutton",state=false,caption={mode[2]},tags={mpp_output_mode=mode[1]}}
@@ -1024,11 +1025,13 @@ local function update_selections(player)
 	choices.output_loading_side_choice=choices.output_loading_side_choice or "double"
 	if choices.output_balance_choice==nil then choices.output_balance_choice=false end
 	if not output_balancer.valid_count(choices.output_belt_count_choice) then choices.output_belt_count_choice=8 end
-	player_data.gui.output_settings_root.visible=can_output or is_oil
+	local direct_train=choices.layout_choice=="direct_train"
+	player_data.gui.output_mode_row.visible=not direct_train
+	player_data.gui.output_settings_root.visible=can_output or is_oil or direct_train
 	player_data.gui.output_modes.balance.visible=not is_oil
 	player_data.gui.output_modes.direct.caption={is_oil and "mpp.oil_direct" or "mpp.output_direct"}
 	player_data.gui.station_sides.visible=not is_oil
-	player_data.gui.station_cargo_equipment.visible=not is_oil
+	player_data.gui.station_cargo_equipment.visible=not is_oil and not direct_train
 	local can_capacity=can_output and choices.layout_choice~="blueprints"
 	player_data.gui.belt_load_root.visible=can_capacity
 	player_data.gui.belt_load_toggle.state=choices.belt_merge_choice==true
@@ -1378,6 +1381,10 @@ local function on_gui_selection_state_changed(event)
 		return
 	end
 	if action == "layout" then
+		if value=="direct_train" then
+			algorithm.select_miner(player_data,"big-mining-drill")
+			if player_data.input_mode=="output" then input_mode.idle(player_data,player) end
+		end
 		player_data.choices.mining_layout_choice = value
 		if player_data.choices.layout_choice ~= "oil" then player_data.choices.layout_choice = value end
 		algorithm.clear_selection(player_data)
@@ -1501,7 +1508,9 @@ script.on_event(defines.events.on_gui_text_changed, function(event)
 		data.output_station_count_invalid=next(data.output_station_invalid_fields)~=nil
 		if valid then data.choices["output_"..field.."_count_choice"]=value end
 		event.element.tooltip=valid and {"mpp.output_station_tooltip"} or {"mpp.output_station_count_error",8,16}
-		if data.choices.output_station_choice or (data.choices.layout_choice=="oil" and data.choices.oil_output_station_choice) then
+		if data.choices.layout_choice=="direct_train" then
+			preview.request(data,false,true)
+		elseif data.choices.output_station_choice or (data.choices.layout_choice=="oil" and data.choices.oil_output_station_choice) then
 			data.gui.output_count.text=tostring(train_station.output_count(data.choices))
 			preview.request(data,true,true)
 			update_output_cursor(game.get_player(event.player_index),data)

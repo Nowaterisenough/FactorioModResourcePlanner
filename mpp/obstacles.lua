@@ -1,3 +1,4 @@
+local rail_bounds = require("mpp.rail_junction").bounds
 local util = require("mpp.mpp_util")
 local terrain = require("mpp.terrain")
 local obstacles = {}
@@ -95,6 +96,11 @@ function obstacles.blocked_box(index, box)
 end
 
 function obstacles.entity_bounds(name, px, py, direction)
+ local rail=rail_bounds[name]
+ if rail and (name~="straight-rail" or (direction or 0)%4~=0) then
+  local b=rail[direction or 0]
+  if b then return px+b[1],py+b[2],px+b[3],py+b[4] end
+ end
  local proto=prototypes.entity[name]
  local shapes=geometry_cache[name]
  if not shapes or shapes.prototype~=proto then shapes={prototype=proto};geometry_cache[name]=shapes end

@@ -24,7 +24,7 @@ local function cursor_mode(player)
 end
 
 function input_mode.output_specification(data, player)
-	if mining_output.uses_chests(data.choices) then return end
+	if mining_output.local_collection(data.choices) then return end
 	if data.choices.layout_choice == "oil" then
 		local draft,choices=data.preview,data.choices
 		if not draft or draft.output_only or (player and draft.surface~=player.surface) then return end

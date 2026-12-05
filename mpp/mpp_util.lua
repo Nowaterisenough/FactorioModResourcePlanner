@@ -55,32 +55,12 @@ mpp_util.opposite = {west="east",east="west",north="south",south="north"}
 do
 	-- switch to (direction + EAST) % ROTATION
 	local d = defines.direction
-	mpp_util.bp_direction = {
-		west = {
-			[d.north] = d.north,
-			[d.east] = d.east,
-			[d.south] = d.south,
-			[d.west] = d.west,
-		},
-		north = {
-			[d.north] = d.east,
-			[d.east] = d.south,
-			[d.south] = d.west,
-			[d.west] = d.north,
-		},
-		east = {
-			[d.north] = d.south,
-			[d.east] = d.west,
-			[d.south] = d.north,
-			[d.west] = d.east,
-		},
-		south = {
-			[d.north] = d.west,
-			[d.east] = d.north,
-			[d.south] = d.east,
-			[d.west] = d.south,
-		},
-	}
+	mpp_util.bp_direction = {}
+	for choice,offset in pairs{west=d.north,north=d.east,east=d.south,south=d.west} do
+		local rotated={}
+		for facing=0,15 do rotated[facing]=(facing+offset)%16 end
+		mpp_util.bp_direction[choice]=rotated
+	end
 end
 
 ---@type table<defines.direction, MapPosition.0>

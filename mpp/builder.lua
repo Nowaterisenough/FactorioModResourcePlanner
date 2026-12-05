@@ -25,7 +25,7 @@ function builder.record_preview(state, spec)
 		if not shape.directional and not spec.station_stock then spec.direction=direction.north end
 		local pos = spec.position
 		local x,y = pos.x or pos[1],pos.y or pos[2]
-		if not shape.off_grid then
+		if not shape.off_grid and not spec.station_rail then
 			local w,h = shape.width,shape.height
 			if spec.direction == direction.east or spec.direction == direction.west then w,h = h,w end
 			local ox,oy = (w % 2)/2,(h % 2)/2

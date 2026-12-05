@@ -1,7 +1,9 @@
 local directions={"north","east","south","west"}
+local rail_directions={"north","northeast","east","southeast","south","southwest","west","northwest"}
+local rail_types={["straight-rail"]=true,["curved-rail-a"]=true,["curved-rail-b"]=true,["half-diagonal-rail"]=true}
 local types={"mining-drill","transport-belt","underground-belt","electric-pole","pipe","pipe-to-ground",
 	"heat-pipe","lightning-attractor","beacon","lamp","container","logistic-container","inserter","assembling-machine","furnace",
-	"splitter","pump","storage-tank","straight-rail","train-stop","rail-signal","rail-chain-signal","locomotive","cargo-wagon"}
+	"splitter","pump","storage-tank","straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail","train-stop","rail-signal","rail-chain-signal","locomotive","cargo-wagon"}
 local belt_indexes={east=1,west=2,north=3,south=4,east_to_north=5,north_to_east=6,
 	west_to_north=7,north_to_west=8,south_to_east=9,east_to_south=10,south_to_west=11,west_to_south=12,
 	starting_south=13,ending_south=14,starting_west=15,ending_west=16,
@@ -98,9 +100,11 @@ for _,entity_type in ipairs(types) do
 			local layers={}; collect(pictures.straight_vertical_single or pictures.single,layers)
 			register(name,"north",layers)
 		else
-			for direction_index,direction in ipairs(directions) do
-				if entity_type=="straight-rail" then
-					local facing=(direction=="north" or direction=="south") and "north" or "east"
+			for direction_index,direction in ipairs(rail_types[entity_type] and rail_directions or directions) do
+				if rail_types[entity_type] then
+					local facing=direction
+					if entity_type=="straight-rail" and direction=="south" then facing="north" end
+					if entity_type=="straight-rail" and direction=="west" then facing="east" end
 					local pictures=proto.pictures and proto.pictures[facing] or {}
 					for _,part in ipairs{
 						{"rail-stone-path-lower","stone_path_background","stone_path_lower"},
