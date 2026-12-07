@@ -268,4 +268,44 @@ for _,dir in ipairs{N,E,S,W} do for _,blocked in ipairs{false,true} do
   else assert(belt and belt.direction==dir,"translation broke the path to the original delivery point") end
  end end
 end end
+
+-- Wide mine outlets feed the 32-way core around a north turn. The old folded
+-- template put all twelve joins on that turn, 37 tiles before the main core.
+do
+ local planner=require("mpp.belt_planner")
+ local sources={count=44}
+ for i=1,sources.count do sources[i]={x_start=105+(i%4)*2,y=22+2*i,local_outlet=true} end
+ local state={coords={gx=0,gy=0,tw=160,th=150},belt_specification=sources,
+  direction_choice="west",belt_direction=N,belt_x=-25,belt_y=-72,belt_target={position={x=-26,y=-73}},
+  belt_choice="express-transport-belt",output_balance_choice=true,output_belt_count_choice=32}
+ local ok,parts=planner.plan(state);assert(ok and state.balanced_output_count==32)
+ local cells,joins={},{}
+ for _,p in ipairs(parts) do
+  for x=math.floor(p.grid_x),math.ceil(p.grid_x) do for y=math.floor(p.grid_y),math.ceil(p.grid_y) do
+   assert(not cells[key(x,y)],"wide mine route overlaps a mouth or the core");cells[key(x,y)]=p
+  end end
+  if p.name=="express-splitter" and p.grid_x>60 then joins[#joins+1]=p end
+ end
+ assert(#joins==12,"wide bundle did not merge at the twelve collector pairs")
+ for i=1,12 do
+  local a,b=sources[2*i-1],sources[2*i]
+  local mouth=cells[key(math.min(a.x_start,b.x_start)-2,a.y)]
+  assert(mouth and mouth.name=="express-splitter" and mouth.direction==W,"misplaced mine-mouth splitter")
+ end
+ -- At the tightest turn the belt changes from west to north immediately
+ -- before entering the core; the output bank ends at the clicked row.
+ local y=sources[1].y
+ local saw_turn=false
+ for x=state.belt_x,state.belt_x+31 do
+  local corner,core=cells[key(x,y)],cells[key(x,y-1)]
+  local before=cells[key(x+1,y)]
+  if corner and corner.direction==N and before and before.direction==W and core and core.name=="express-splitter" then saw_turn=true end
+  assert(cells[key(x,state.belt_y)].direction==N)
+ end
+ assert(saw_turn,"main balancer does not start at the bend")
+ local blocked_y=sources[1].y
+ state.grid={get_tile=function(_,x,row) if x<105 and row==blocked_y then return {built_thing="drill"} end end}
+ local success,_,diagnostic=planner.plan(state)
+ assert(not success and #diagnostic.issues>0,"blocked mouth silently rebuilt a remote splitter bank")
+end
 print("Output balancer OK: "..cases.." physical flow shares, tunnel pairing, geometry and outlet bend placement")

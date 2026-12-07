@@ -10,6 +10,10 @@ balancer.default_count = 8
 balancer.max_count = 32
 balancer.max_inputs = 128
 
+function balancer.core_input_limit(outputs)
+	return outputs==24 and 24 or math.max(balancer.max_count,outputs)
+end
+
 function balancer.valid_count(value)
 	return type(value)=="number" and value==math.floor(value) and value>=1 and value<=balancer.max_count
 end
@@ -91,7 +95,7 @@ local function geometry(inputs, outputs, belt_name, preference)
 	-- Preserve independent mining feeds. When they exceed the reference book's
 	-- input width, fold them outside the mine before the normal output balancer.
 	-- The final output count is unchanged; each fold preserves both belt sides.
-	local fold_width=outputs==24 and 24 or math.max(balancer.max_count,outputs)
+	local fold_width=balancer.core_input_limit(outputs)
 	if inputs>fold_width then
 		local channels=math.max(fold_width,math.ceil(inputs/2))
 		local core,err=geometry(channels,outputs,belt_name,preference)
