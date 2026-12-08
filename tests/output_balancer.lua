@@ -40,19 +40,15 @@ local function verify(n,m,belt_name,preference)
 	belt_name=belt_name or "express-transport-belt"
 	local layout,err=balancer.geometry(n,m,belt_name,preference)
 	assert(layout,"cannot generate "..n.." -> "..m..": "..tostring(err and err[1]))
-	if n<=8 and m<=8 then
-		local rn,rm=layout.source_label:match("^(%d+)_(%d+)")
-		assert(tonumber(rn)==n and tonumber(rm)==m,"matrix substituted "..n.." -> "..m.." with "..layout.source_label)
-		local source
-		for _,entry in ipairs(templates[n][m]) do if entry.label==layout.source_label then source=entry end end
-		assert(source and #source.entities==layout.reference_count)
-		assert(#layout.inputs==n and #layout.specs==#source.entities+m,"matrix acquired adapters")
-		for i,e in ipairs(source.entities) do
-			local actual=layout.specs[i]
-			assert(actual.x==e[2] and actual.y==e[3] and actual.direction==e[4]
-				and actual.type==e[5] and actual.input_priority==e[6] and actual.output_priority==e[7]
-				and actual.filter==e[8],"blueprint topology changed")
-		end
+	local source
+	for _,entry in ipairs(templates[n][m]) do if entry.label==layout.source_label then source=entry end end
+	assert(source and #source.entities==layout.reference_count and #layout.inputs==n)
+	assert(#layout.specs==#source.entities+(source.source=="single-splitter" and m or 0))
+	for i,e in ipairs(source.entities) do
+		local actual=layout.specs[i]
+		assert(actual.x==e[2] and actual.y==e[3] and actual.direction==e[4]
+			and actual.type==e[5] and actual.input_priority==e[6] and actual.output_priority==e[7]
+			and actual.filter==e[8],"blueprint topology changed")
 	end
 	local cells,nodes,exits={}, {},{}
 	local function kind(entity) return entity and prototypes.entity[entity.name].type end
@@ -148,90 +144,34 @@ local function verify(n,m,belt_name,preference)
 		end
 	end
 end
-for n=1,8 do for m=1,8 do verify(n,m) end end
-for n=1,8 do for m=1,8 do verify(n,m,"fast-transport-belt") end end
-for n=1,8 do for m=1,8 do
-	if n==5 and m==8 or n==6 and m==5 or n==7 and m==5 or n==8 and m==7 then
-		local layout,err=balancer.geometry(n,m,"transport-belt")
-		assert(not layout and err[1]=="mpp.output_balance_reference_equipment","unsupported yellow template was substituted")
-	else verify(n,m,"transport-belt") end
-end end
-for _,pair in ipairs{{1,16},{4,16},{8,16},{16,8},{16,16},{3,12},{12,6},{9,8},{8,9},{1,32},{32,8}} do verify(pair[1],pair[2]) end
-for _,belt in ipairs{"fast-transport-belt","express-transport-belt"} do
-	verify(12,4,belt)
-	local layout=assert(balancer.entrance_geometry(12,4,belt))
-	assert(layout.source_label=="12-4 TU balancer" and #layout.inputs==12)
-end
--- Missing 9..16-input designs use the square core and expose only the requested ports.
-for _,belt in ipairs{"transport-belt","fast-transport-belt","express-transport-belt"} do
-	for _,mode in ipairs{"mine","station"} do
-		local square=assert(balancer.entrance_geometry(16,16,belt,mode))
-		local fallback=assert(balancer.entrance_geometry(11,4,belt,mode))
-		assert(fallback.source_label==square.source_label and #fallback.inputs==11)
-		verify(11,4,belt,mode)
-	end
-end
-for _,pair in ipairs{{26,24},{31,23}} do
-	verify(pair[1],pair[2])
-	local layout=assert(balancer.geometry(pair[1],pair[2],"express-transport-belt"))
-	local occupied={}
-	local left,top,right,bottom=math.huge,math.huge,-math.huge,-math.huge
-	for _,piece in ipairs(layout.specs) do
-		for x=math.floor(piece.x),math.ceil(piece.x) do for y=math.floor(piece.y),math.ceil(piece.y) do
-			occupied[key(x,y)]=true
-			left,top,right,bottom=math.min(left,x),math.min(top,y),math.max(right,x),math.max(bottom,y)
-		end end
-	end
-	for _,point in ipairs(layout.keepout) do occupied[key(point.x,point.y)]=true end
-	left,top,right,bottom=left-2,top-2,right+2,bottom+2
-	local queue,seen,head={{left,top}},{[key(left,top)]=true},1
-	while queue[head] do
-		local point=queue[head];head=head+1
-		for _,step in ipairs{{-1,0},{1,0},{0,-1},{0,1}} do
-			local x,y=point[1]+step[1],point[2]+step[2]
-			local k=key(x,y)
-			if x>=left and x<=right and y>=top and y<=bottom and not occupied[k] and not seen[k] then
-				seen[k]=true;queue[#queue+1]={x,y}
-			end
+local available={}
+for _,tier in ipairs{{"transport-belt",5},{"fast-transport-belt",7},{"express-transport-belt",9}} do
+	local total=0
+	for n=1,32 do for m=1,32 do
+		local eligible=false
+		for _,entry in ipairs(templates[n] and templates[n][m] or {}) do
+			local allowed=entry.area<=830 or (n==32 and m==32 and entry.area==864)
+			if allowed and entry.reach<=tier[2] then eligible=true end
 		end
-	end
-	for _,port in ipairs(layout.inputs) do
-		assert(seen[key(port.x,port.y)] and seen[key(port.x,port.y-1)],"feedback encloses an external input in "..pair[1].." -> "..pair[2])
-		cases=cases+1
-	end
+		if eligible then
+			verify(n,m,tier[1]);total=total+1
+		else
+			local layout,err=balancer.geometry(n,m,tier[1]);assert(not layout and err)
+		end
+	end end
+	available[tier[1]]=total
 end
-for n=1,8 do for m=10,32,2 do verify(n,m,"express-transport-belt","matrix") end end
+assert(available["express-transport-belt"]==104)
+assert(balancer.geometry(21,11,"express-transport-belt")==nil)
+local _,missing=balancer.geometry(32,7,"express-transport-belt");assert(missing[1]=="mpp.output_balance_missing")
+local _,short_reach=balancer.entrance_geometry(32,32,"fast-transport-belt");assert(short_reach[1]=="mpp.output_balance_reference_equipment")
+for _,case in ipairs{{8,12,"8-12 balancer"},{9,4,"9-4 balancer"},{12,4,"12-4 TU balancer"},{16,8,"16-8 TU balancer"},{32,32,"32-32 balancer (32x25)"}} do
+	local layout=assert(balancer.entrance_geometry(case[1],case[2],"express-transport-belt"))
+	assert(layout.source_label==case[3])
+end
 assert(not balancer.valid_count(0) and not balancer.valid_count(33) and not balancer.valid_count(1.5))
 assert(balancer.output_count({count=5},{output_balance_choice=false})==5)
 assert(balancer.output_count({count=5},{output_balance_choice=true})==8)
-local compact=assert(balancer.geometry(6,8,"transport-belt"))
-assert(compact.source_label=="6_8_balancer" and compact.reference_count==77,"6-to-8 reference blueprint was replaced by a generated matrix")
-assert(#compact.specs==85,"reference layout acquired unnecessary stages")
-local three_to_eight=assert(balancer.geometry(3,8,"transport-belt"))
-assert(three_to_eight.source_label=="3_8_balancer" and three_to_eight.reference_count==44,
-	"3-to-8 output does not match the matrix blueprint")
-local three_to_ten=assert(balancer.geometry(3,10,"express-transport-belt","matrix"))
-assert(three_to_ten.source_label=="3_5_balancer + 1_2" and #three_to_ten.specs<150,
-	"five double-sided wagons use an oversized feedback adapter")
-local two_to_eight=assert(balancer.geometry(2,8,"transport-belt"))
-assert(two_to_eight.source_label=="2_8_balancer" and two_to_eight.reference_count==21)
-assert(balancer.geometry(1,1,"transport-belt").reference_count==11)
-assert(balancer.geometry(2,2,"transport-belt").reference_count==16)
-for _,n in ipairs{33,39,64,65,128} do for _,m in ipairs{8,24,32} do verify(n,m) end end
-for inputs=9,20 do verify(inputs,4) end
-for _,pair in ipairs{{4,66},{24,36},{32,66},{32,96}} do verify(pair[1],pair[2],"express-transport-belt","matrix") end
--- Compact station cores must not regress to the wide permutation grid.
-for _,limits in ipairs{{24,41,49,1800},{30,47,59,2100},{34,51,63,2200}} do
- local layout=assert(balancer.geometry(limits[1],24,"express-transport-belt","matrix"))
- local left,top,right,bottom=math.huge,math.huge,-math.huge,-math.huge
- for _,p in ipairs(layout.specs) do
-  left=math.min(left,math.floor(p.x));right=math.max(right,math.ceil(p.x))
-  top=math.min(top,math.floor(p.y));bottom=math.max(bottom,math.ceil(p.y))
- end
- assert(right-left+1<=limits[2] and bottom-top+1<=limits[3] and #layout.specs<=limits[4],
-  "24-feed station balancer expanded beyond its compact footprint")
-end
-
 -- Two lanes finish turning at different distances from a fixed delivery point.
 -- The nearer bend limits the whole splitter. A blocked side pocket can force
 -- it downstream even when both carrying lanes are clear.
@@ -269,43 +209,15 @@ for _,dir in ipairs{N,E,S,W} do for _,blocked in ipairs{false,true} do
  end end
 end end
 
--- Wide mine outlets feed the 32-way core around a north turn. The old folded
--- template put all twelve joins on that turn, 37 tiles before the main core.
-do
- local planner=require("mpp.belt_planner")
- local sources={count=44}
- for i=1,sources.count do sources[i]={x_start=105+(i%4)*2,y=22+2*i,local_outlet=true} end
+-- The mining planner propagates equipment and missing-reference errors before routing.
+local planner=require("mpp.belt_planner")
+for _,example in ipairs{{32,32,"mpp.output_balance_reference_equipment"},{21,11,"mpp.output_balance_missing"}} do
+ local sources={count=example[1]}
+ for i=1,sources.count do sources[i]={x_start=105,y=22+2*i,local_outlet=true} end
  local state={coords={gx=0,gy=0,tw=160,th=150},belt_specification=sources,
   direction_choice="west",belt_direction=N,belt_x=-25,belt_y=-72,belt_target={position={x=-26,y=-73}},
-  belt_choice="express-transport-belt",output_balance_choice=true,output_belt_count_choice=32}
- local ok,parts=planner.plan(state);assert(ok and state.balanced_output_count==32)
- local cells,joins={},{}
- for _,p in ipairs(parts) do
-  for x=math.floor(p.grid_x),math.ceil(p.grid_x) do for y=math.floor(p.grid_y),math.ceil(p.grid_y) do
-   assert(not cells[key(x,y)],"wide mine route overlaps a mouth or the core");cells[key(x,y)]=p
-  end end
-  if p.name=="express-splitter" and p.grid_x>60 then joins[#joins+1]=p end
- end
- assert(#joins==12,"wide bundle did not merge at the twelve collector pairs")
- for i=1,12 do
-  local a,b=sources[2*i-1],sources[2*i]
-  local mouth=cells[key(math.min(a.x_start,b.x_start)-2,a.y)]
-  assert(mouth and mouth.name=="express-splitter" and mouth.direction==W,"misplaced mine-mouth splitter")
- end
- -- At the tightest turn the belt changes from west to north immediately
- -- before entering the core; the output bank ends at the clicked row.
- local y=sources[1].y
- local saw_turn=false
- for x=state.belt_x,state.belt_x+31 do
-  local corner,core=cells[key(x,y)],cells[key(x,y-1)]
-  local before=cells[key(x+1,y)]
-  if corner and corner.direction==N and before and before.direction==W and core and core.name=="express-splitter" then saw_turn=true end
-  assert(cells[key(x,state.belt_y)].direction==N)
- end
- assert(saw_turn,"main balancer does not start at the bend")
- local blocked_y=sources[1].y
- state.grid={get_tile=function(_,x,row) if x<105 and row==blocked_y then return {built_thing="drill"} end end}
- local success,_,diagnostic=planner.plan(state)
- assert(not success and #diagnostic.issues>0,"blocked mouth silently rebuilt a remote splitter bank")
+  belt_choice="fast-transport-belt",output_balance_choice=true,output_belt_count_choice=example[2]}
+ local ok,err,diagnostic=planner.plan(state)
+ assert(not ok and err[1]==example[3] and #diagnostic.routes==0)
 end
 print("Output balancer OK: "..cases.." physical flow shares, tunnel pairing, geometry and outlet bend placement")

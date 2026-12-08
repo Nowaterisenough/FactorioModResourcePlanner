@@ -6,7 +6,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local cache = {}
-local geometry_revision = 36 -- Move the whole balancing assembly to the early inlet bend.
+local geometry_revision = 39 -- Includes the 864-tile Raynquist 32-to-32.
 
 local function equal(a,b)
 	if a==b then return true end

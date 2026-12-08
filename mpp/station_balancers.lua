@@ -8,18 +8,7 @@ local E,S,W=defines.direction.east,defines.direction.south,defines.direction.wes
 -- one global balancer. Use enough channels to preserve all incoming capacity
 -- up to the six-belt loading capacity of each wagon.
 function bank.channels(inputs,wagons)
- local per_wagon=1
- while per_wagon<math.min(inputs/wagons,6) do per_wagon=per_wagon*2 end
- return per_wagon
-end
-
-local function core(inputs,belt_name)
- local n=inputs==2 and 3 or inputs
- local result,err=balancer.geometry(n,6,belt_name,"matrix")
- if not result then return nil,err end
- local copy={specs=result.specs,keepout=result.keepout,inputs={},output_y=result.output_y}
- for i=1,inputs do copy.inputs[i]=result.inputs[i] end
- return copy
+ return math.min(6,math.ceil(inputs/wagons))
 end
 
 -- Schedule only the bends that would intersect a neighbour's straight stem.
@@ -60,12 +49,10 @@ local function straight_rows(specs,keepout,start,step,left,width,belt_name)
 end
 
 local geometry_cache,cache_order={},{}
-local function build(inputs,wagons,belt_name,per_wagon)
+local function build(inputs,wagons,belt_name,layout,prefix,sideways)
  local modules,sources,targets={},{},{}
  local cursor=0
  for i=1,wagons do
-  local layout,err=core(per_wagon,belt_name)
-  if not layout then return nil,err end
   local left,right=math.huge,-math.huge
   for _,p in ipairs(layout.specs) do left=math.min(left,math.floor(p.x));right=math.max(right,math.ceil(p.x)) end
   for _,p in ipairs(layout.inputs) do left=math.min(left,p.x);right=math.max(right,p.x) end
@@ -119,14 +106,10 @@ local function build(inputs,wagons,belt_name,per_wagon)
   for y=front+1,p.y do belt(p.x,y) end
   p.y=front
  end
- do
+ if prefix then
   -- All local inputs are supplied by the global stage, not just stations
   -- with fewer input belts than wagons. A large station keeps multiple
   -- channels per wagon instead of throttling the whole station to four.
-  local sideways=wagons>1 and wagons*per_wagon<=8 and inputs<=8
-  local geometry=sideways and balancer.geometry or balancer.entrance_geometry
-  local prefix,err=geometry(inputs,wagons*per_wagon,belt_name,"station")
-  if not prefix then return nil,err end
   if sideways then
    -- Small global cores fit beside the wagon modules, in front of the
    -- locomotive section. Turn their outputs east and fan directly into
@@ -203,17 +186,35 @@ local function build(inputs,wagons,belt_name,per_wagon)
  local stage={first=1,last=#specs,first_reserved=1,outputs={}}
  for _,x in ipairs(sources) do stage.outputs[#stage.outputs+1]={x=x,y=output_y} end
  connect(sources,targets,rows,output_y,0)
- return {specs=specs,keepout=keepout,inputs=ports,stage=stage,output_y=0,channels_per_wagon=per_wagon,shared=true,
-  source_label=inputs.."_"..(wagons*per_wagon).." global + "..wagons.." x 6-output modules"}
+ local label=layout.source_label
+ if prefix then label=prefix.source_label.." + "..wagons.." × "..label end
+ return {specs=specs,keepout=keepout,inputs=ports,stage=stage,output_y=0,channels_per_wagon=#layout.inputs,shared=true,
+  source_label=label}
 end
 
 function bank.geometry(inputs,wagons,belt_name,weights)
- local per_wagon=bank.channels(inputs,wagons)
  local key=belt_name..":"..inputs..":"..wagons
  local layout=geometry_cache[key]
  if not layout then
   local err
-  layout,err=build(inputs,wagons,belt_name,per_wagon)
+  if wagons==1 then
+   local module
+   module,err=balancer.geometry(inputs,6,belt_name)
+   if module then layout=build(inputs,wagons,belt_name,module) end
+  else
+   for channels=bank.channels(inputs,wagons),6 do
+    local outputs=wagons*channels
+    local sideways=outputs<=8 and inputs<=8
+    local geometry=sideways and balancer.geometry or balancer.entrance_geometry
+    local prefix,reason=geometry(inputs,outputs,belt_name)
+    if prefix then
+     local module
+     module,reason=balancer.geometry(channels,6,belt_name)
+     if module then layout=build(inputs,wagons,belt_name,module,prefix,sideways);break end
+    end
+    err=err or reason
+   end
+  end
   if not layout then return nil,err end
   geometry_cache[key]=layout;cache_order[#cache_order+1]=key
   if #cache_order>16 then geometry_cache[table.remove(cache_order,1)]=nil end
@@ -223,7 +224,7 @@ function bank.geometry(inputs,wagons,belt_name,weights)
  local total=0
  for i=1,inputs do total=total+(weights and weights[i] or 1) end
  result.groups={}
- for i=1,wagons do result.groups[i]={count=per_wagon,load=total/wagons} end
+ for i=1,wagons do result.groups[i]={count=layout.channels_per_wagon,load=total/wagons} end
  return result
 end
 

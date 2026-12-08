@@ -48,38 +48,11 @@ local fallback, quality = station.equipment_choice({station_inserter_choice="rem
 assert(fallback=="bulk-inserter" and quality=="normal", "base-only fallback after removing equipment")
 local util=require("mpp.mpp_util")
 local function key(x,y) return x..","..y end
--- The eleven feeds of the four-wagon mine enter a sixteen-wide reference.
--- Its unused inputs must not leave a row of blueprint belts after the bend.
-local iron_station=assert(station.geometry(11,{output_wagon_count_choice=4},"express-transport-belt"))
-for _,port in ipairs(iron_station.inputs) do
-	local connected=false
-	for _,piece in ipairs(iron_station.specs) do
-		if piece.name=="express-splitter" and piece.direction==defines.direction.south
-			and piece.y==port.y+1 and math.abs(piece.x-port.x)==.5 then connected=true;break end
-	end
-	assert(connected,"iron station input has a spare belt before the first splitter")
-end
--- A four-wagon bank with 32 aligned channels can mate splitter to splitter.
-local wide=assert(station.geometry(32,{},"express-transport-belt"))
-local splitters={}
-for _,p in ipairs(wide.specs) do
- if p.name=="express-splitter" and p.direction==defines.direction.south then
-  local row=splitters[p.y] or {};splitters[p.y]=row
-  row[p.x-.5],row[p.x+.5]=true,true
- end
-end
-local seam=false
-for y,row in pairs(splitters) do
- local adjacent=splitters[y+1]
- if table_size(row)==32 and adjacent then
-  seam=true;for x in pairs(row) do if not adjacent[x] then seam=false;break end end
-  if seam then break end
- end
-end
-assert(seam,"straight spacer between aligned splitter banks")
-assert(#wide.stage_outputs==24,"extra station length must be carried by the six outputs of each wagon")
+-- The global distribution must be backed by a compatible Raynquist layout.
+local absent,missing=station.geometry(21,{output_wagon_count_choice=4},"express-transport-belt")
+assert(not absent and missing[1]=="mpp.output_balance_missing")
 local cases,arms=0,0
-for heads=1,8 do for wagons=1,16 do for _,side in ipairs{"single","double"} do
+for heads=1,8 do for _,wagons in ipairs{1,2,3,4,5,6,7,8,9,12} do for _,side in ipairs{"single","double"} do
 	local choices={output_locomotive_count_choice=heads,output_wagon_count_choice=wagons,output_loading_side_choice=side}
 	local layout=assert(station.geometry(4,choices,"express-transport-belt"))
 	local cells,counts,poles={},{},{}
@@ -148,20 +121,21 @@ assert(station.output_count({belt_choice="fast-transport-belt"})==8)
 assert(station.output_count({})==8 and station.output_count({output_loading_side_choice="single"})==4)
 assert(not station.valid_choices({output_locomotive_count_choice=0}) and not station.valid_choices({output_wagon_count_choice=17}))
 local compact=assert(station.geometry(4,{},"express-transport-belt"))
-assert(compact.outputs==24 and compact.reference=="4_4 global + 4 x 6-output modules","blue station does not balance to six feeds per wagon")
+assert(compact.outputs==24 and compact.reference=="4-4 TU balancer + 4 × 1-6 TU balancer","blue station does not balance to six feeds per wagon")
 local three_to_twenty_four=assert(station.geometry(3,{},"express-transport-belt"))
 assert(three_to_twenty_four.shared,"three source belts must supply all four modules")
-local filtered=assert(station.geometry(4,{output_wagon_count_choice=3,output_loading_side_choice="single"},"express-transport-belt"))
+local filtered=assert(station.geometry(9,{output_wagon_count_choice=4,output_loading_side_choice="single"},"express-transport-belt"))
 local filters=0
 for _,direction in ipairs{0,4,8,12} do for _,mirror in ipairs{false,true} do
 	local cursor=station.cursor_entities(filtered,direction,mirror)
 	for i,piece in ipairs(filtered.specs) do if piece.filter then
 		filters=filters+1
 		assert(cursor[i].filter==piece.filter,"station cursor lost splitter filter")
-		assert(cursor[i].output_priority==(mirror and "right" or "left"),"mirrored filter outlet is wrong")
+		local expected=mirror and (piece.output_priority=="left" and "right" or "left") or piece.output_priority
+		assert(cursor[i].output_priority==expected,"mirrored filter outlet is wrong")
 	end end
 end end
-assert(filters==8,"4-to-3 filter blueprint was not retained")
+assert(filters==24,"9-to-4 filter blueprint was not retained")
 local min_belt_x=math.huge
 for _,piece in ipairs(compact.specs) do
 	if piece.name=="express-transport-belt" or piece.name=="express-underground-belt" or piece.name=="express-splitter" then
@@ -201,7 +175,8 @@ assert(crossings==24,"default blue station does not have 24 independent rail cro
 -- Module size, saturation, and source assignment are separate contracts.
 local bank=require("mpp.station_balancers")
 for _,w in ipairs{1,2,4,8,16} do for _,n in ipairs{1,2,3,4,5,6,7,8,9,10,12,16,24,30,34,48,64,96,128} do
- local layout=assert(station.geometry(n,{output_wagon_count_choice=w},"express-transport-belt"))
+ local layout,err=station.geometry(n,{output_wagon_count_choice=w},"express-transport-belt")
+ if layout then
  local cells={}
  for _,p in ipairs(layout.specs) do if not p.station_rail then
   local offsets=prototypes.entity[p.name].type=="splitter" and ((p.direction==0 or p.direction==8) and {{-.5,0},{.5,0}} or {{0,-.5},{0,.5}}) or {{0,0}}
@@ -212,29 +187,32 @@ for _,w in ipairs{1,2,4,8,16} do for _,n in ipairs{1,2,3,4,5,6,7,8,9,10,12,16,24
   end
  end end
  assert(#layout.inputs==n and #layout.groups==w and layout.outputs==6*w)
+ else
+  assert(err[1]=="mpp.output_balance_missing" or err[1]=="mpp.output_balance_area")
+ end
 end end
-for _,n in ipairs{24,30,34} do
+for _,n in ipairs{4,8,12} do
  local layout=assert(station.geometry(n,{},"express-transport-belt"))
  local x1,x2,y1,y2=math.huge,-math.huge,math.huge,-math.huge
  for _,p in ipairs(layout.specs) do
   x1=math.min(x1,math.floor(p.x));x2=math.max(x2,math.ceil(p.x))
   y1=math.min(y1,math.floor(p.y));y2=math.max(y2,math.ceil(p.y))
  end
- assert(x2-x1+1<=52 and y2-y1+1<=68 and #layout.specs<=1750,"wagon modules grew into a central balancing yard")
+ assert(x2-x1+1<=53 and y2-y1+1<=45 and #layout.specs<=840,"wagon modules grew into a central balancing yard")
 end
 -- Source estimates must never change the topology: every input participates
 -- in the global balance, even when a mine row becomes depleted later.
 local weights={}
-for i=1,24 do weights[i]=i<=12 and .05 or .95 end
-local weighted=assert(station.geometry(24,{},"express-transport-belt",weights))
-local uniform=assert(station.geometry(24,{},"express-transport-belt"))
+for i=1,8 do weights[i]=i<=4 and .05 or .95 end
+local weighted=assert(station.geometry(8,{},"express-transport-belt",weights))
+local uniform=assert(station.geometry(8,{},"express-transport-belt"))
 assert(#weighted.specs==#uniform.specs)
 for i,p in ipairs(weighted.specs) do
  local q=uniform.specs[i]
  assert(p.name==q.name and p.x==q.x and p.y==q.y and p.direction==q.direction,"forecast changes physical global balance")
 end
-for _,g in ipairs(weighted.groups) do assert(math.abs(g.load-3)<1e-8,"wagon groups receive unequal loads") end
-assert(bank.channels(7,4)==2 and bank.channels(24,4)==8,"global distribution throttles the incoming bundle")
+for _,g in ipairs(weighted.groups) do assert(math.abs(g.load-1)<1e-8,"wagon groups receive unequal loads") end
+assert(bank.channels(7,4)==2 and bank.channels(24,4)==6,"global distribution throttles the incoming bundle")
 local obstacle_module=require("mpp.obstacles")
 local can_place=obstacle_module.can_place
 obstacle_module.can_place=function() return true end
@@ -266,7 +244,7 @@ end
 for _,dir in ipairs{0,4,8,12} do for _,mirror in ipairs{false,true} do
  local delta=util.direction_coord[dir]
  local function extension(distance)
-  local state={belt_specification={count=32},belt_choice="express-transport-belt",direction_choice="west",
+  local state={belt_specification={count=8},belt_choice="express-transport-belt",direction_choice="west",
    coords={gx=1,gy=1,tw=200,th=200},belt_direction=dir,
    belt_target={position={x=delta.x*distance+1,y=delta.y*distance+1},direction=dir,mirror=mirror}}
   local ok,pieces=station.plan(state,function(connection)

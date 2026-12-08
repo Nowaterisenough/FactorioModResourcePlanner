@@ -15,26 +15,27 @@ spec.loader.exec_module(matrix)
 
 class MatrixImport(unittest.TestCase):
     def test_original_entities_survive_normalization(self):
-        counts = set()
-        for path, direction in (("user_1_8.txt", 0), ("tier_compatibility.txt", 8)):
-            for blueprint in matrix.walk(matrix.read_book(ROOT / "tests/fixtures/balancers" / path)):
-                layout = matrix.normalize(blueprint, direction)
-                self.assertEqual(len(blueprint["entities"]), len(layout["specs"]))
-                self.assertEqual(len(layout["inputs"]), layout["n"])
-                self.assertEqual(len(layout["outputs"]), layout["m"])
-                if direction == 0:
-                    counts.add((layout["n"], layout["m"]))
-                translation = None
-                for original, normalized in zip(blueprint["entities"], layout["specs"]):
-                    factor = -1 if direction == 0 else 1
-                    offset = tuple(normalized[axis] - factor * original["position"][axis] for axis in ("x", "y"))
-                    translation = offset if translation is None else translation
-                    self.assertEqual(offset, translation)
-                    scale = 2 if blueprint["version"] >> 48 < 2 else 1
-                    self.assertEqual(normalized["direction"], (scale * original.get("direction", 0) + 8 - direction) % 16)
+        book = matrix.read_book(matrix.BOOK)
+        variants = matrix.load_matrix(book)
+        originals = {b["label"]: b for b in matrix.walk(book)}
+        self.assertEqual(len(variants), 104)
+        for pair, layouts in variants.items():
+            for layout in layouts:
+                if layout["source"] == "single-splitter":
+                    self.assertIn(pair, [(1, 2), (2, 1)])
+                    continue
+                original = originals[layout["label"]]["entities"]
+                self.assertEqual(len(original), len(layout["specs"]))
+                self.assertEqual(pair, (len(layout["inputs"]), len(layout["outputs"])))
+                offsets = set()
+                for entity, spec in zip(original, layout["specs"]):
+                    offsets.add(tuple(spec[axis] + entity["position"][axis] for axis in ("x", "y")))
+                    self.assertEqual(spec["direction"], (entity.get("direction", 0) + 8) % 16)
                     for key in ("type", "input_priority", "output_priority", "filter"):
-                        self.assertEqual(normalized.get(key), original.get(key))
-        self.assertEqual(counts, {(n, m) for n in range(1, 9) for m in range(1, 9)} - {(1, 2), (2, 1)})
+                        self.assertEqual(spec.get(key), entity.get(key))
+                self.assertEqual(len(offsets), 1)
+        self.assertEqual(variants[32, 32][0]["area"], 864)
+        self.assertNotIn((21, 11), variants)
 
     def test_checked_in_data_is_reproducible(self):
         with tempfile.TemporaryDirectory() as directory:

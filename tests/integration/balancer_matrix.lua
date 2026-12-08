@@ -1,10 +1,12 @@
 local matrix_balancer=require("mpp.output_balancer")
 local matrix_station=require("mpp.train_station")
+local exact_templates=require("mpp.balancer_matrix")
 local matrix_common=require("layouts.common")
 local matrix_builder=require("mpp.builder")
 local fixtures={}
 local ticks,checks=0,0
 local phase_ticks=4096
+local last_phase=0
 
 local function initialize_matrix()
 	local force=game.get_player(1).force
@@ -14,10 +16,10 @@ local function initialize_matrix()
 	for _,e in pairs(surface.find_entities_filtered{area={{-68,-68},{-60,-60}}}) do e.destroy() end
 	local state={player=game.get_player(1),surface=surface,coords={gx=-64,gy=-64,tw=32,th=32},direction_choice="west",
 		preview_only=true,_preview_specs={}}
-	local filtered=matrix_balancer.geometry(4,3,"express-transport-belt")
+	local filtered=matrix_balancer.geometry(9,4,"express-transport-belt")
 	local filter
 	for _,p in ipairs(filtered.specs) do if p.filter then filter=p.filter end end
-	assert(filter,"4-to-3 source filter was lost")
+	assert(filter,"9-to-4 source filter was lost")
 	local function filter_spec()
 		return {name="express-splitter",grid_x=1.5,grid_y=1,direction=8,filter=filter,output_priority="left"}
 	end
@@ -31,15 +33,15 @@ local function initialize_matrix()
 	built.destroy()
 	local inventory=game.create_inventory(1)
 	inventory[1].set_stack{name="blueprint"}
-	local station=matrix_station.geometry(4,{output_wagon_count_choice=3,output_loading_side_choice="single"},"express-transport-belt")
+	local station=matrix_station.geometry(9,{output_wagon_count_choice=4,output_loading_side_choice="single"},"express-transport-belt")
 	for _,dir in ipairs{0,4,8,12} do for _,mirror in ipairs{false,true} do
 		inventory[1].set_blueprint_entities(matrix_station.cursor_entities(station,dir,mirror))
-		local count=0
+		local count,left=0,0
 		for _,e in ipairs(inventory[1].get_blueprint_entities()) do if e.filter then
 			count=count+1
-			assert(e.filter.name=="deconstruction-planner" and e.output_priority==(mirror and "right" or "left"),"cursor lost filter")
+			assert(e.filter.name=="deconstruction-planner","cursor lost filter");if e.output_priority=="left" then left=left+1 end
 		end end
-		assert(count==1,"cursor filter count differs")
+		assert(count==3 and left==(mirror and 2 or 1),"cursor filter ports differ")
 	end end
 	inventory.destroy()
 	log("BALANCER MATRIX FILTERS PASSED: preview, Apply, revival and eight cursor transforms")
@@ -48,21 +50,22 @@ local function initialize_matrix()
 		coords={gx=0,gy=0,tw=32,th=32},direction_choice="north",surface=surface,player=game.get_player(1),
 		belt_choice="express-transport-belt",output_balance_choice=true,output_belt_count_choice=8}
 	assert(specification.count==2,"mining rows were counted as output belts")
-	assert(matrix_balancer.geometry(specification.count,8,"express-transport-belt").source_label=="2_8_balancer")
+	assert(matrix_balancer.geometry(specification.count,8,"express-transport-belt").source_label=="2-8 balancer")
 	for tier,belt in ipairs{"transport-belt","fast-transport-belt","express-transport-belt"} do
-		for n=1,8 do for m=1,8 do
+		for n,row in pairs(exact_templates) do for m in pairs(row) do
 			local layout,err=matrix_balancer.geometry(n,m,belt)
 			if not layout then
-				assert(tier==1 and (n==5 and m==8 or n==6 and m==5 or n==7 and m==5 or n==8 and m==7)
-					and err[1]=="mpp.output_balance_reference_equipment","unexpected missing template")
+				assert(err[1]=="mpp.output_balance_reference_equipment" and tier<3,"unexpected missing template")
 			else
+				last_phase=math.max(last_phase,2*n)
 				local index=#fixtures
-				local ox,oy=64*(index%16),64*math.floor(index/16)
+				local ox,oy=80*(index%16),80*math.floor(index/16)
 				local dir=((n+m+tier)%4)*4
 				local fixture={label=belt..":"..n.."->"..m..":"..layout.source_label,n=n,m=m,inputs={},outputs={},counts={},sent={},entities={}}
 				surface.request_to_generate_chunks({ox,oy},1);surface.force_generate_chunk_requests()
-				for _,entity in pairs(surface.find_entities_filtered{area={{ox-24,oy-24},{ox+24,oy+24}}}) do entity.destroy() end
-				local tiles={};for x=ox-24,ox+24 do for y=oy-24,oy+24 do tiles[#tiles+1]={name="grass-1",position={x,y}} end end
+				local radius=math.max(24,n,m)
+				for _,entity in pairs(surface.find_entities_filtered{area={{ox-radius,oy-radius},{ox+radius+1,oy+radius+1}}}) do entity.destroy() end
+				local tiles={};for x=ox-radius,ox+radius do for y=oy-radius,oy+radius do tiles[#tiles+1]={name="grass-1",position={x,y}} end end
 				surface.set_tiles(tiles)
 				local function create(piece)
 					local p=matrix_station.transform_piece(piece,dir,false)
@@ -90,14 +93,14 @@ local function initialize_matrix()
 			end
 		end end
 	end
-	log("BALANCER MATRIX START: "..#fixtures.." native layouts; 2 mining outputs select literal 2_8_balancer")
+	log("BALANCER MATRIX START: "..#fixtures.." native layouts; 2 mining outputs select Raynquist 2-8")
 end
 
-script.on_event(defines.events.on_tick,function()
+script.on_nth_tick(1,function()
 	if ticks==0 then initialize_matrix() end
 	ticks=ticks+1
 	local phase=math.floor((ticks-1)/phase_ticks)
-	if phase>16 then return end
+	if phase>last_phase then return end
 	local tick=(ticks-1)%phase_ticks+1
 	for _,f in ipairs(fixtures) do
 		if phase==0 or phase<=2*f.n then
@@ -137,5 +140,5 @@ script.on_event(defines.events.on_tick,function()
 		end
 	end
 	if tick==phase_ticks then log("BALANCER MATRIX PHASE "..phase.." PASSED; checks="..checks) end
-	if ticks==17*phase_ticks then log("BALANCER MATRIX COMPLETE: "..checks.." all-input and individual-input/lane flow checks") end
+	if ticks==(last_phase+1)*phase_ticks then log("BALANCER MATRIX COMPLETE: "..checks.." all-input and individual-input/lane flow checks") end
 end)

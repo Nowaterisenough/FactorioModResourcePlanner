@@ -11,7 +11,7 @@ local belt_load = require("mpp.belt_load")
 local forced_build = require("mpp.forced_build")
 local belt_planner = {}
 local blueprint_name = "mpp-blueprint-belt-planner"
-local station_cursor_version = 9
+local station_cursor_version = 11
 local fluid_output = require("oil.output")
 local search_directions={WEST,NORTH,SOUTH,EAST}
 
@@ -152,7 +152,14 @@ function belt_planner.update_blueprint(player, spec)
 	if spec.station_choices then
 		local inputs=min(spec.count,train_station.core_input_limit(spec.count,spec.station_choices,spec.belt_choice))
 		local layout,err=train_station.geometry(inputs,spec.station_choices,spec.belt_choice)
-		if not layout then player.print(err);return end
+		if not layout then
+			data.belt_cursor_station_layout=nil
+			data.belt_cursor_station_signature=nil
+			data.belt_cursor_station_variants=nil
+			belt_planner.release_cursor(data,player)
+			player.print(err)
+			return
+		end
 		local direction=data.belt_cursor_direction or NORTH
 		local choices = spec.station_choices
 		local signature=table.concat({station_cursor_version,spec.count,layout.locomotives,layout.rear or 0,layout.wagons,layout.outputs,spec.belt_choice,

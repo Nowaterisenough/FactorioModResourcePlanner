@@ -32,13 +32,8 @@ function station.output_count(choices,belt_name)
 		or choices.output_loading_side_choice=="single" and 1 or 2)
 end
 
-function station.core_input_limit(inputs,choices,belt_name)
-	local outputs=station.output_count(choices,belt_name)
-	if station.through_loading(choices,belt_name) then
-		local wagons=choices.output_wagon_count_choice or station.default_wagons
-		outputs=wagons*bank.channels(inputs,wagons)
-	end
-	return balancer.core_input_limit(outputs)
+function station.core_input_limit()
+	return balancer.core_input_limit()
 end
 
 station.output_choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice", "output_rear_count_choice",

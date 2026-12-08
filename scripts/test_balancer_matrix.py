@@ -54,7 +54,7 @@ def main():
     log_path = root / "benchmark.log"
     with log_path.open("w") as output:
         result = subprocess.run([str(binary), "--config", str(config), "--mod-directory", str(mods),
-                                 "--benchmark", str(saved), "--benchmark-ticks", "2" if args.placement_only else "69640", "--benchmark-runs", "1"],
+                                 "--benchmark", str(saved), "--benchmark-ticks", "2" if args.placement_only else str((1 + 2 * 32) * 4096 + 4), "--benchmark-runs", "1"],
                                 stdout=output, stderr=subprocess.STDOUT, env=dict(os.environ, SteamAppId="427520"))
     log = log_path.read_text()
     print(root)
