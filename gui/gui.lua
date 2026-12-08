@@ -18,7 +18,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 36
+local workflow_version = 37
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -636,6 +636,8 @@ function gui.create_interface(player)
 	player_gui.preview_status=footer.add{type="label",caption="",visible=false}
 	player_gui.preview_status.style.single_line=false
 	player_gui.preview_status.style.maximal_width=panel_width-24
+	player_gui.preview_progress=footer.add{type="progressbar",value=0,visible=false}
+	player_gui.preview_progress.style.horizontally_stretchable=true
 	local tools=footer.add{type="flow",direction="horizontal",style="mpp_preference_row"}
 	tools.style.horizontally_stretchable=true
 	tools.style.horizontal_spacing=4

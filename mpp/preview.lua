@@ -1,4 +1,5 @@
 local mining_output = require("mpp.mining_output")
+local progress = require("mpp.preview_progress")
 local preview_renderer = require("mpp.preview_renderer")
 local belt_planner = require("mpp.belt_planner")
 local common = require("layouts.common")
@@ -112,6 +113,7 @@ function preview.update_gui(data)
 		ui.preview_status.caption=status or ""
 		ui.preview_status.style.font_color=draft and draft.error and {1,0.35,0.25} or {1,0.85,0.4}
 	end
+	progress.update(data,true)
 	ui.preview_apply.enabled=draft~=nil and draft.ready==true and not draft.applying
 	if ui.preview_force and ui.preview_force.valid then
 		ui.preview_force.enabled=draft~=nil and not draft.applying and not draft.refresh_at and not draft.render_job and not draft.output_job
@@ -334,6 +336,7 @@ function preview.tick()
 			end
 		end
 		::next_player::
+		if game.tick%4==0 then progress.update(data) end
 	end
 end
 

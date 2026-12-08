@@ -38,7 +38,11 @@ function task_runner_handler(event)
 			local ok,result=pcall(task_runner.belt_plan_task,task)
 			if ok then done=result else game.print(result);done=false end
 		else done=task_runner.belt_plan_task(task) end
-		if done~=nil then table.remove(storage.immediate_tasks,1) end
+		if done~=nil then
+			table.remove(storage.immediate_tasks,1)
+			local data=storage.players[task.player.index]
+			if data then preview.update_gui(data) end
+		end
 	end
 	
 	if #storage.tasks > 0 then

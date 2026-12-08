@@ -284,4 +284,14 @@ preview.request(data,true)
 assert(not draft.output_job,"retarget did not cancel construction")
 preview.cancel(data)
 assert(not data.preview and not overlays[1].valid,"cancel leaked retained sprites")
+-- Moving a target while the renderer is active must reset the visible
+-- indicator; an idle or cancelled draft must release it immediately.
+draft=fixture()
+draft.belt_specification={count=2}
+local bar={valid=true,visible=false,value=0,player_index=1};data.gui.preview_progress=bar
+preview.request(data,true);assert(bar.visible and bar.value<.1)
+draft.refresh_at=nil;draft.specs={{},{},{},{}};draft.render_job={next_spec=3,objects={}}
+preview.update_gui(data);assert(bar.value>.7 and data.gui.preview_status.caption[1]=="mpp.progress_render")
+preview.set_belt_target(data,{position={x=33,y=3},direction=0});assert(bar.visible and bar.value<.1)
+preview.cancel(data);assert(not bar.visible)
 print("Preview lifecycle OK: validation, build handoff, cleanup click modes, overlay cleanup and failure paths")
