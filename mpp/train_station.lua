@@ -282,8 +282,13 @@ function station.cursor_entities(layout,direction,mirror)
 	return entities
 end
 
-function station.plan(state,route)
-	local layout,err=station.geometry(state.belt_specification.count,state,state.belt_choice)
+function station.prepare(state,progress)
+	local layout,err
+	if progress then layout=progress.layout end
+	if not layout then
+		layout,err=station.geometry(state.belt_specification.count,state,state.belt_choice)
+		if progress then progress.layout=layout end
+	end
 	if not layout then return false,err,{routes={},issues={{position=state.belt_target.position,reason=err}}} end
 	state._belt_search_margin=math.max(state._belt_search_margin or 0,layout.extent+16)
 	local anchor=state.belt_target.position
@@ -295,7 +300,15 @@ function station.plan(state,route)
 	end
 	local function world_direction(dir) return util.clamped_rotation(-defines.direction[state.direction_choice]-E,dir) end
 	local entities,issues,stage_issues,moving={},{},{},{}
-	for i,piece in ipairs(layout.specs) do
+	local first=1
+	if progress then
+		if progress.entities then entities,issues,stage_issues,moving=progress.entities,progress.issues,progress.stage_issues,progress.moving
+		else progress.entities,progress.issues,progress.stage_issues,progress.moving=entities,issues,stage_issues,moving end
+		first=progress.index or 1
+	end
+	local last=progress and math.min(first+127,#layout.specs) or #layout.specs
+	for i=first,last do
+		local piece=layout.specs[i]
 		local p=station.transform_piece(piece,direction,mirror)
 		local x,y=grid(anchor.x+p.x,anchor.y+p.y)
 		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(p.direction),
@@ -309,6 +322,7 @@ function station.plan(state,route)
 		end
 		entities[#entities+1]=spec
 	end
+	if last<#layout.specs then progress.index=last+1;return end
 	local connection={}
 	for k,v in pairs(state) do connection[k]=v end
 	connection.output_station_choice=false
@@ -338,24 +352,21 @@ function station.plan(state,route)
 		if state.belt_direction==N then return a.x>b.x end
 		return a.x<b.x
 	end)
-	local ok,routes,diagnostic=route(connection)
-	if not ok and connection.interchangeable_belt_inputs and #connection.belt_input_targets>1 then
-		-- Either input order has the same balance; reflection can put the shorter ingress on the other side.
-		local targets=connection.belt_input_targets
-		for i=1,math.floor(#targets/2) do targets[i],targets[#targets-i+1]=targets[#targets-i+1],targets[i] end
-		local retry,other,details=route(connection)
-		if retry then ok,routes,diagnostic=retry,other,details
-		elseif #(details and details.routes or {})>#(diagnostic and diagnostic.routes or {}) then diagnostic=details end
+	local outputs={}
+	for _,p in ipairs(layout.stage_outputs) do
+		local x,y=station.transform(p.x,p.y,direction,mirror)
+		local gx,gy=grid(anchor.x+x,anchor.y+y)
+		outputs[#outputs+1]={x=gx,y=gy}
 	end
+	return {connection=connection,entities=entities,issues=issues,stage_issues=stage_issues,moving=moving,outputs=outputs,count=layout.outputs}
+end
+
+function station.finish(state,stage,ok,routes,diagnostic)
+	local connection,entities,issues,stage_issues=stage.connection,stage.entities,stage.issues,stage.stage_issues
 	if ok and #issues==0 then
-		local outputs={}
-		for _,p in ipairs(layout.stage_outputs) do
-			local x,y=station.transform(p.x,p.y,direction,mirror)
-			local gx,gy=grid(anchor.x+x,anchor.y+y)
-			outputs[#outputs+1]={x=gx,y=gy}
-		end
 		local distance
-		routes,distance=placement.at_turn(connection,routes,moving,outputs)
+		routes,distance=placement.at_turn(connection,routes,stage.moving,stage.outputs,stage.turn)
+		if not routes then return end
 		if distance then stage_issues={} end
 	end
 	for _,issue in ipairs(stage_issues) do issues[#issues+1]=issue end
@@ -366,8 +377,25 @@ function station.plan(state,route)
 		for _,issue in ipairs(diagnostic and diagnostic.issues or {}) do issues[#issues+1]=issue end
 		return false,not ok and routes or {"mpp.output_station_blocked"},{routes=combined,issues=issues}
 	end
-	state.balanced_output_count=layout.outputs
+	state.balanced_output_count=stage.count
 	return true,combined
+end
+
+function station.plan(state,route)
+	local stage,err,details=station.prepare(state)
+	if not stage then return false,err,details end
+	local connection=stage.connection
+	local ok,routes,diagnostic=route(connection)
+	if not ok and connection.interchangeable_belt_inputs and #connection.belt_input_targets>1 then
+		-- Either input order has the same balance; reflection can put the shorter ingress on the other side.
+		local targets=connection.belt_input_targets
+		for i=1,math.floor(#targets/2) do targets[i],targets[#targets-i+1]=targets[#targets-i+1],targets[i] end
+		local retry,other,details=route(connection)
+		if retry then ok,routes,diagnostic=retry,other,details
+		elseif #(details and details.routes or {})>#(diagnostic and diagnostic.routes or {}) then diagnostic=details end
+	end
+
+	return station.finish(state,stage,ok,routes,diagnostic)
 end
 
 return station

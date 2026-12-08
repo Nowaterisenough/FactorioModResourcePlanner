@@ -12,10 +12,12 @@ package.loaded["mpp.belt_planner"]={
 	create_state=function(spec,target,choices)
 		return {belt_target=target,coords=spec.coords,player=choices.player,surface=choices.surface}
 	end,
-	plan=function(state)
-		seen_grid=state.grid
-		assert(state.grid:get_tile(1,2).built_thing=="miner","mining occupancy lost")
-		assert(state.grid:get_tile(-50,20)==nil,"old output occupancy retained")
+	start_plan=function(state) return {state=state} end,
+	step_plan=function(job)
+		local state=job.state
+		seen_grid=state._mine_tiles
+		assert(state._mine_tiles[2][1].built_thing=="miner","mining occupancy lost")
+		assert(state._mine_tiles[20]==nil,"old output occupancy retained")
 		assert(#state.planned==1 and state.planned[1].name=="miner","cached planned entity was mutated")
 		local routes={{name="belt",grid_x=state.belt_target.position.x,grid_y=state.belt_target.position.y}}
 		if routing_error then return false,routing_error,{routes=routes,issues={{position={x=0,y=0},reason=routing_error}}} end

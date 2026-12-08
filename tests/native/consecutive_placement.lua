@@ -121,6 +121,8 @@ script.on_nth_tick(1,function()
  elseif consecutive_phase=="output-extension" then
   consecutive_check(v and v.ready,"output extension cannot preview: "..helpers.table_to_json(v and v.error or {}))
   consecutive_click("preview_apply",t.case.mode)
+  consecutive_phase="extension-applied"
+ elseif consecutive_phase=="extension-applied" then
   consecutive_check(not d.preview,"output extension failed")
   t.second={};for _,e in ipairs(d.last_state._collected_ghosts) do t.second[#t.second+1]=e end
   consecutive_phase="second-undo"

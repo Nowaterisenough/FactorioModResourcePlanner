@@ -134,10 +134,11 @@ end
 
 -- For a fixed prototype and rotation, snapping is monotone on each axis.
 -- The two extreme positions give the exact union bounds for the whole group.
-local function preview_areas(specs,check_obstacles)
+local function preview_areas(specs,check_obstacles,first,last)
 	local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
 	local groups={}
-	for _,spec in ipairs(specs) do
+	for i=first or 1,last or #specs do
+		local spec=specs[i]
 		local x,y=position(spec.position)
 		x1,y1,x2,y2=math.min(x1,x),math.min(y1,y),math.max(x2,x),math.max(y2,y)
 		if check_obstacles and spec.name=="entity-ghost" and not spec.preview_existing and not spec.preview_blocked then
@@ -169,8 +170,8 @@ local function preview_areas(specs,check_obstacles)
 	return neighbor_area,x1~=math.huge and {{x1,y1},{x2,y2}} or nil
 end
 
-local function topology(draft,neighbor_area)
-	local nodes,ports,shapes={},{},{}
+local function topology(draft,neighbor_area,job,first,last)
+	local nodes,ports,shapes=job.nodes,job.ports,job.shapes
 	local function add(name,pos,direction,kind,mirror)
 		local shape=entity_shape(name)
 		if not shape then return end
@@ -197,17 +198,27 @@ local function topology(draft,neighbor_area)
 		end
 	end
 	if neighbor_area then
-		for _,entity in pairs(draft.surface.find_entities_filtered{area=neighbor_area,
+		job.neighbors=draft.surface.find_entities_filtered{area=neighbor_area,
 			type={"transport-belt","underground-belt","splitter","pipe","pipe-to-ground","heat-pipe",
-				"mining-drill","assembling-machine","furnace","storage-tank","entity-ghost"}}) do
+				"mining-drill","assembling-machine","furnace","storage-tank","entity-ghost"}}
+	end
+	local neighbors=job.neighbors
+	if neighbors then
+		local start=job.neighbor_index or 1
+		local finish=math.min(#neighbors,start+(last-first))
+		for i=start,finish do
+			local entity=neighbors[i]
 			if entity.valid then
 				local ghost=entity.type=="entity-ghost"
 				local kind=(ghost and entity.ghost_type or entity.type)=="underground-belt" and entity.belt_to_ground_type or nil
 				add(ghost and entity.ghost_name or entity.name,entity.position,entity.direction,kind,entity.mirroring)
 			end
 		end
+		if finish<#neighbors then job.neighbor_index=finish+1;return false end
+		job.neighbors=nil
 	end
-	for _,spec in ipairs(draft.specs) do
+	for i=first,math.min(last,#draft.specs) do
+		local spec=draft.specs[i]
 		if spec.name=="entity-ghost" then add(spec.inner_name,spec.position,spec.direction,spec.type,spec.mirror) end
 	end
 	return nodes,ports
@@ -255,8 +266,13 @@ function renderer.variant(spec,nodes,ports,lookup)
 end
 
 function renderer.begin(draft,choices)
-	local neighbor_area,obstacle_area=preview_areas(draft.specs,obstacles.active(choices))
-	local nodes,ports=topology(draft,neighbor_area)
+	local prep={nodes={},ports={},shapes={}}
+	local obstacle_area
+	if #draft.specs<=192 then
+		local area
+		area,obstacle_area=preview_areas(draft.specs,obstacles.active(choices))
+		topology(draft,area,prep,1,math.huge)
+	else prep.bounds_index=1 end
 	local objects={}
 	-- Handles and their metadata must survive save/load and multiplayer joins together.
 	local previous=draft.sprite_renderings
@@ -269,14 +285,41 @@ function renderer.begin(draft,choices)
 	local allowed=constants.building_buildable_tint or {0.4,1,0.4,1}
 	local blocked=constants.building_not_buildable_tint or {1,0.4,0.4,1}
 	local allowed_key,blocked_key=color_key(allowed),color_key(blocked)
-	return {nodes=nodes,ports=ports,objects=objects,reusable=reusable,entries=entries,retained=retained,
-		styles=styles,previous_styles=previous_styles,allowed=allowed,blocked=blocked,
+	return {nodes=prep.nodes,ports=prep.ports,prep=prep.bounds_index and prep,objects=objects,reusable=reusable,entries=entries,retained=retained,
+		records={},previous_records=reusable and previous.records,styles=styles,previous_styles=previous_styles,allowed=allowed,blocked=blocked,
 		allowed_key=allowed_key,blocked_key=blocked_key,choices=choices,obstacle_area=obstacle_area,next_spec=1}
 end
 
 -- The job contains plain tables and LuaRenderObjects only, so interrupted
 -- rendering can continue after saving/loading without a coroutine or closure.
 function renderer.step(draft,job,limit)
+	local prep=job.prep
+	if prep then
+		local size=(limit or 192)*4
+		if prep.bounds_index then
+			local first=prep.bounds_index
+			local last=math.min(#draft.specs,first+size-1)
+			local area=preview_areas(draft.specs,false,first,last)
+			local bounds=prep.neighbor_area
+			if not bounds then prep.neighbor_area=area else
+				for n=1,2 do bounds[1][n]=math.min(bounds[1][n],area[1][n]);bounds[2][n]=math.max(bounds[2][n],area[2][n]) end
+			end
+			if last<#draft.specs then prep.bounds_index=last+1;return end
+			prep.bounds_index=nil;prep.topology_index=1
+			if obstacles.active(job.choices) then
+				local check={};for k,v in pairs(job.choices) do check[k]=v end
+				check.surface=draft.surface;check._route_chunks={};job.obstacles=check
+			end
+		end
+		local first=prep.topology_index
+		local last=math.min(first+size-1,#draft.specs)
+		local done=topology(draft,prep.neighbor_area,prep,first,last)
+		prep.neighbor_area=nil
+		if not done then return end
+		if last<#draft.specs then prep.topology_index=last+1;return end
+		job.prep=nil
+		if limit~=math.huge then return end
+	end
 	if job.box_next then
 		-- Older saves can resume halfway through building their bounds array.
 		local _,area=preview_areas(draft.specs,true)
@@ -334,26 +377,48 @@ function renderer.step(draft,job,limit)
 		entries[#entries+1]=entry
 		objects[#objects+1]=entry[1]
 	end
-	local last=math.min(#draft.specs,job.next_spec+(limit or 4096)-1)
+	local budget=limit or 192
+	local last=math.min(#draft.specs,job.next_spec+budget-1)
+	local spent=0
 	for i=job.next_spec,last do
+		if spent>=budget then last=i-1;break end
 		local spec=draft.specs[i]
 		local x,y=position(spec.position)
 		local pos=spec.position.x and spec.position or {x=x,y=y}
 		local tile=spec.name=="tile-ghost"
+		local shape=not tile and entity_shape(spec.inner_name)
+		spent=spent+(shape and shape.type=="mining-drill" and 5 or 1)
 		local variant=tile and "north" or renderer.variant(spec,nodes,ports,grid_at)
-		local layers=artwork(spec,tile,variant)
 		local tint=spec.preview_blocked and blocked or allowed
 		if not tile and not spec.preview_blocked and not spec.preview_existing
-			and (selected_obstacles and obstacles.blocked_bounds(selected_obstacles,obstacles.entity_bounds(spec.inner_name,x,y,spec.direction))
+			and (job.obstacles and not obstacles.can_place(job.obstacles,spec.inner_name,pos,spec.direction)
+			or selected_obstacles and obstacles.blocked_bounds(selected_obstacles,obstacles.entity_bounds(spec.inner_name,x,y,spec.direction))
 			or can_place_entity and not can_place_entity{
 			name=spec.inner_name,position=pos,direction=spec.direction,force=force,
 			build_check_type=defines.build_check_type.blueprint_ghost,forced=true}) then tint=blocked end
+		local old=job.previous_records and job.previous_records[i]
+		local start=#entries+1
+		if reusable and old and old.spec==spec and old.first==start and old.variant==variant and old.blocked==(tint==blocked) then
+			local valid=true
+			for j=start,old.last do if not reusable[j][1].valid then valid=false;break end end
+			if valid then
+				for j=start,old.last do
+					local entry=reusable[j];entries[j]=entry;objects[#objects+1]=entry[1];retained[entry[2]]=true
+				end
+				job.records[i]=old;goto next_spec
+			end
+		end
+		local layers=artwork(spec,tile,variant)
 		local target=tile and {x+0.5,y+0.5} or pos
 		if layers.rectangle then
 			objects[#objects+1]=rendering.draw_rectangle{surface=draft.surface,players={player},
 				left_top={x,y},right_bottom={x+1,y+1},filled=true,draw_on_ground=true,color={0.2,0.5,0.2,0.5}}
 		end
 		for _,style in ipairs(layers) do draw(style,target,tint) end
+		if job.records and draft.output_basis and draft.output_basis.static_specs and draft.output_basis.static_specs[spec] and not layers.rectangle then
+			job.records[i]={spec=spec,first=start,last=#entries,variant=variant,blocked=tint==blocked}
+		end
+		::next_spec::
 	end
 	job.reusable=reusable
 	job.next_spec=last+1
@@ -378,13 +443,15 @@ function renderer.step(draft,job,limit)
 			labels[#labels+1]={x=x,y=y}
 		end
 	end
-	draft.sprite_renderings={surface=draft.surface,player_index=draft.player_index,entries=entries,styles=styles}
+	draft.sprite_renderings={surface=draft.surface,player_index=draft.player_index,entries=entries,styles=styles,records=job.records}
 	return objects,retained
 end
 
 function renderer.render(draft,choices)
 	local job=renderer.begin(draft,choices)
-	return renderer.step(draft,job,math.huge)
+	local objects,retained
+	repeat objects,retained=renderer.step(draft,job,math.huge) until objects
+	return objects,retained
 end
 
 return renderer

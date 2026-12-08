@@ -247,10 +247,32 @@ function obstacles.shared_entity(state,name,position,direction,quality)
  end
 end
 
+-- A sliced route may span a whole mining district. Query only chunks that
+-- its footprints actually touch. Construction uses fresh indexes each tick.
+local function chunk_check(state,name,position,direction)
+	local x1,y1,x2,y2=obstacles.entity_bounds(name,position.x,position.y,direction)
+	local cx,cy=floor(position.x/32),floor(position.y/32)
+	local cache=state._route_chunks
+	local row=cache[cy]
+	if not row then row={};cache[cy]=row end
+	local entry=row[cx]
+	if not entry or x1<entry.left or x2>entry.right or y1<entry.top or y2>entry.bottom then
+		local left,top=math.min(cx*32-4,x1),math.min(cy*32-4,y1)
+		local right,bottom=math.max(cx*32+36,x2),math.max(cy*32+36,y2)
+		entry={left=left,top=top,right=right,bottom=bottom,
+			index=obstacles.collect(state.surface,{{left,top},{right,bottom}},state._route_ignored,state)}
+		row[cx]=entry
+	end
+	if not next(entry.index.tiles) and #entry.index.boxes==0 then return true end
+	return not obstacles.blocked_bounds(entry.index,x1,y1,x2,y2)
+		or not (state._force_build_mode and state._belt_routing) and obstacles.shared_entity(state,name,position,direction,state.belt_quality_choice)~=nil
+end
+
 -- A routing attempt is synchronous and cannot change the world. Resolve its
 -- obstacle snapshot once, outside the potentially large path-search loop.
 function obstacles.placement_checker(state,name,direction)
 	if not obstacles.active(state) then return function() return true end end
+	if state._route_chunks then return function(position) return chunk_check(state,name,position,direction) end end
 	local index=obstacles.get(state)
 	if not next(index.tiles) and #index.boxes==0 then return function() return true end end
 	return function(position)
@@ -261,6 +283,7 @@ end
 
 function obstacles.can_place(state, name, position, direction)
 	if not obstacles.active(state) then return true end
+	if state._route_chunks then return chunk_check(state,name,position,direction) end
 	-- Most route probes are empty ground. Only query the engine for a reusable
 	-- entity when the broad phase actually found an obstruction at this position.
 	if not obstacles.blocked_bounds(obstacles.get(state),obstacles.entity_bounds(name,position.x,position.y,direction)) then return true end

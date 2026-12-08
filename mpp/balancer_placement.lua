@@ -10,12 +10,54 @@ local function put(rows,x,y,value)
 end
 local function get(rows,x,y) return rows[y] and rows[y][x] end
 
+-- Record the mine footprint once. Routing attempts add their own station and
+-- belt reservations on top of this read-only grid.
+function placement.index_mine(state,job)
+	local c,rotation=state.coords,state.direction_choice
+	local origin=util.revert_world(c.gx,c.gy,rotation,0,0,c.tw,c.th)
+	local convert=util.coord_convert[rotation]
+	local mask=job.mask
+	local function mark(box)
+		for wx=floor(box.left_top.x+.001),ceil(box.right_bottom.x-.001)-1 do
+			for wy=floor(box.left_top.y+.001),ceil(box.right_bottom.y-.001)-1 do
+				local x,y=convert(wx-floor(origin[1]),wy-floor(origin[2]),0,0)
+				put(mask.rows,x,y,true)
+				mask.x1,mask.x2=min(mask.x1,x),math.max(mask.x2,x)
+				mask.y1,mask.y2=min(mask.y1,y),math.max(mask.y2,y)
+			end
+		end
+	end
+	local planned,ghosts=state.planned or {},state._collected_ghosts or {}
+	local last=min(job.index+191,#planned+#ghosts)
+	for i=job.index,last do
+		if i<=#planned then
+			local p=planned[i]
+			if prototypes.entity[p.name] then
+				local pos=util.revert_world(c.gx,c.gy,rotation,p.grid_x,p.grid_y,c.tw,c.th)
+				mark(obstacles.entity_box(p.name,{x=pos[1],y=pos[2]},util.bp_direction[rotation][p.direction or 0]))
+			end
+		else
+			local ghost=ghosts[i-#planned]
+			if ghost.valid then
+				if ghost.unit_number then job.ignored[ghost.unit_number]=true end
+				if ghost.type=="entity-ghost" then mark(ghost.bounding_box) end
+			end
+		end
+	end
+	job.index=last+1
+	return last==#planned+#ghosts
+end
+
 -- Both mine-mouth joins and the moving stage use the same mine-local occupancy grid.
-local function placement_grid(connection,moving)
+local function placement_grid(connection,moving,progress)
 	local c,rotation=connection.coords,connection.direction_choice
 	local origin=util.revert_world(c.gx,c.gy,rotation,0,0,c.tw,c.th)
 	local convert=util.coord_convert[rotation]
 	local fixed,stage,cells,parts={},{},{},{}
+	if progress then
+		if progress.fixed then fixed,stage,cells,parts=progress.fixed,progress.stage,progress.cells,progress.parts
+		else progress.fixed,progress.stage,progress.cells,progress.parts=fixed,stage,cells,parts end
+	end
 	local function mark(box,mask)
 		for wx=floor(box.left_top.x+.001),ceil(box.right_bottom.x-.001)-1 do
 			for wy=floor(box.left_top.y+.001),ceil(box.right_bottom.y-.001)-1 do
@@ -29,19 +71,24 @@ local function placement_grid(connection,moving)
 		local p=util.revert_world(c.gx,c.gy,rotation,x,y,c.tw,c.th)
 		return {x=p[1],y=p[2]}
 	end
-	for _,p in ipairs(connection.planned or {}) do
+	local planned=connection.planned or {}
+	local first=progress and progress.index or 1
+	local last=progress and min(#planned,first+191) or #planned
+	for i=first,last do
+		local p=planned[i]
 		if prototypes.entity[p.name] then
 			local facing=util.bp_direction[rotation][p.direction or defines.direction.north]
 			mark(obstacles.entity_box(p.name,world(p.grid_x,p.grid_y),facing),moving and moving[p] and stage or fixed)
 			if moving and moving[p] then parts[#parts+1]={spec=p,facing=facing} end
 		end
 	end
-	for _,ghost in pairs(connection._collected_ghosts or {}) do
+	if progress then progress.index=last+1;if last<#planned then return end end
+	for _,ghost in pairs(not connection._mine_mask and connection._collected_ghosts or {}) do
 		if ghost.valid and ghost.type=="entity-ghost" then mark(ghost.bounding_box,fixed) end
 	end
 	local function occupied(x,y)
-		local tile=connection.grid and connection.grid:get_tile(x,y)
-		return get(fixed,x,y) or tile and tile.built_thing
+		local tile=connection.grid and connection.grid:get_tile(x,y) or connection._mine_tiles and get(connection._mine_tiles,x,y)
+		return get(fixed,x,y) or connection._mine_mask and get(connection._mine_mask.rows,x,y) or tile and tile.built_thing
 	end
 	return occupied,world,fixed,stage,cells,parts
 end
@@ -116,34 +163,49 @@ end
 
 -- Move only the balancing stage. Keep the last corner on every incoming
 -- lane, and extend the stage's straight outputs to their original ports.
-function placement.at_turn(connection,routes,moving,outputs)
+function placement.at_turn(connection,routes,moving,outputs,progress)
 	local dir=connection.belt_direction
 	local d=util.direction_coord[dir]
 	local inputs=connection.belt_input_targets
 	local belts,starts,trim={},{},{}
-	for _,p in ipairs(routes) do put(belts,p.grid_x,p.grid_y,p) end
-	for _,b in ipairs(connection.belt_specification) do put(starts,b.x_start-1,b.y,true) end
-	local distance=math.huge
-	for _,port in ipairs(inputs) do
-		local x,y=port.x,port.y
-		local length=0
-		local p=get(belts,x,y)
-		while p and p.direction==dir and not get(starts,x,y) do
-			local previous=get(belts,x-d.x,y-d.y)
-			if not previous or previous.direction~=dir then break end
-			length=length+1;trim[p]=length
-			x,y,p=x-d.x,y-d.y,previous
-		end
-		distance=min(distance,length)
-		if distance==0 then return routes end
+	if progress then
+		belts=progress.belts or {};progress.belts=belts
+		starts=progress.starts or {};progress.starts=starts
+		trim=progress.trim or {};progress.trim=trim
 	end
-	if distance==math.huge then return routes end
+	local first=progress and progress.route_index or 1
+	local last=progress and min(first+767,#routes) or #routes
+	for i=first,last do local p=routes[i];put(belts,p.grid_x,p.grid_y,p) end
+	if progress then progress.route_index=last+1;if last<#routes then return end end
+	local distance=progress and progress.distance or math.huge
+	if not progress or not progress.distance then
+		for _,b in ipairs(connection.belt_specification) do put(starts,b.x_start-1,b.y,true) end
+		for _,port in ipairs(inputs) do
+			local x,y=port.x,port.y
+			local length=0
+			local p=get(belts,x,y)
+			while p and p.direction==dir and not get(starts,x,y) do
+				local previous=get(belts,x-d.x,y-d.y)
+				if not previous or previous.direction~=dir then break end
+				length=length+1;trim[p]=length
+				x,y,p=x-d.x,y-d.y,previous
+			end
+			distance=min(distance,length)
+			if distance==0 then return routes end
+		end
+		if distance==math.huge then return routes end
 
-	local occupied,world,_,stage,cells,parts=placement_grid(connection,moving)
+		if progress then progress.distance=distance end
+	end
+	local occupied,world,_,stage,cells,parts=placement_grid(connection,moving,progress)
+	if not occupied then return end
 	local rotation=connection.direction_choice
 	local facing=util.bp_direction[rotation][dir]
-	local needed_trim={}
-	for _,p in ipairs(outputs) do
+	local needed_trim=progress and progress.needed_trim or {}
+	local start=progress and progress.output_index or 1
+	local last_output=progress and min(start+3,#outputs) or #outputs
+	for i=start,last_output do
+		local p=outputs[i]
 		for step=1,distance do
 			local x,y=p.x-d.x*(step-1),p.y-d.y*(step-1)
 			-- Check the new belt against both banks: fixed objects in world
@@ -155,6 +217,10 @@ function placement.at_turn(connection,routes,moving,outputs)
 			end
 			if belt then needed_trim[step]=math.max(needed_trim[step] or 0,trim[belt]) end
 		end
+	end
+	if progress then
+		progress.needed_trim,progress.output_index,progress.distance=needed_trim,last_output+1,distance
+		if last_output<#outputs then return end
 	end
 	for step=1,distance do needed_trim[step]=math.max(needed_trim[step] or 0,needed_trim[step-1] or 0) end
 	local function fits(offset)
@@ -170,7 +236,10 @@ function placement.at_turn(connection,routes,moving,outputs)
 		end
 		return true
 	end
-	while distance>0 and not fits(distance) do distance=distance-1 end
+	while distance>0 and not fits(distance) do
+		distance=distance-1
+		if progress then progress.distance=distance;return end
+	end
 	if distance==0 then return routes end
 	for _,part in ipairs(parts) do
 		local p=part.spec

@@ -9,20 +9,23 @@ renderer.step=function(draft,job,limit)
 end
 local original_refresh=cache_test.refresh
 cache_test.refresh=function(state)
- if not state._output_work then storage.preview_cache_test.refreshes=storage.preview_cache_test.refreshes+1 end
+ if not state._output_work and not state._routing_job then storage.preview_cache_test.refreshes=storage.preview_cache_test.refreshes+1 end
  return original_refresh(state)
 end
 local created_save=false
 local original_runner=task_runner_handler
 task_runner_handler=function(event)
  local t=storage.preview_cache_test
- if t and (t.phase=="saved" or t.phase=="saved-output") then
+ if t and (t.phase=="saved" or t.phase=="saved-route" or t.phase=="saved-output") then
   if created_save then return end
   local d=storage.players[1]
   if t.phase=="saved" then
    assert(d.preview.render_job and not d.preview.ready,"unfinished rendering job lost during save/reload")
    assert(not preview.apply(d) and not preview.apply(d,defines.build_mode.superforced),"Apply accepted a partial restored render")
    t.phase="resume-render"
+  elseif t.phase=="saved-route" then
+   assert(storage.tasks[1]._routing_job.context.bundle.next_lane>1,"route reservations lost on reload")
+   t.phase="reloaded"
   else
    assert(storage.tasks[1] and storage.tasks[1]._output_work,"unfinished output construction lost during save/reload")
    t.phase="reloaded"
@@ -67,7 +70,15 @@ end
 script.on_nth_tick(1,function()
  if not storage.preview_cache_test then start();return end
  local t=storage.preview_cache_test;local d=storage.players[1];local v=d.preview;local p=game.get_player(1)
- if t.phase=="done" or (t.phase=="saved" or t.phase=="saved-output") and created_save then return end
+ if t.phase=="done" or (t.phase=="saved" or t.phase=="saved-route" or t.phase=="saved-output") and created_save then return end
+ local task=storage.tasks[1]
+ local route=task and task._routing_job
+ if t.phase=="reloaded" and not t.route_saved and route and route.context and route.context.bundle and route.context.bundle.next_lane then
+  t.route_saved=true;t.phase="saved-route";created_save=true
+  game.server_save("preview-output-cache-checkpoint")
+  log("OUTPUT CACHE CHECKPOINT REQUESTED DURING ROUTING")
+  return
+ end
  if t.phase=="reloaded" and storage.tasks[1] and storage.tasks[1]._output_work
   and storage.tasks[1]._output_work.next_spec>1 and not t.output_saved then
   t.output_saved=true;t.phase="saved-output";created_save=true

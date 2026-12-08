@@ -414,7 +414,7 @@ function balancer.entrance_geometry(inputs,outputs,belt_name,preference)
 	return entrance_cache[layout]
 end
 
-function balancer.plan(state, route)
+function balancer.prepare(state)
 	local inputs,outputs=state.belt_specification.count,state.output_belt_count_choice or balancer.default_count
 	local function failure(err)
 		return false,err,{routes={},issues={{position=state.belt_target.position,reason=err}}}
@@ -462,15 +462,20 @@ function balancer.plan(state, route)
 		local x,y=grid(port.x,port.y)
 		connection.belt_input_targets[i]={x=x,y=y}
 	end
-	local ok,routes,diagnostic=route(connection)
+	local ports={}
+	for i=0,outputs-1 do
+		local x,y=grid(i,layout.output_y)
+		ports[#ports+1]={x=x,y=y}
+	end
+	return {connection=connection,entities=entities,issues=issues,moving=moving,outputs=ports,count=outputs}
+end
+
+function balancer.finish(state,stage,ok,routes,diagnostic)
+	local connection,entities,issues=stage.connection,stage.entities,stage.issues
 	if ok then
-		local ports={}
-		for i=0,outputs-1 do
-			local x,y=grid(i,layout.output_y)
-			ports[#ports+1]={x=x,y=y}
-		end
 		local distance
-		routes,distance=placement.at_turn(connection,routes,moving,ports)
+		routes,distance=placement.at_turn(connection,routes,stage.moving,stage.outputs,stage.turn)
+		if not routes then return end
 		if distance then issues={} end
 	end
 	local combined={}
@@ -480,10 +485,18 @@ function balancer.plan(state, route)
 		for _,issue in ipairs(diagnostic and diagnostic.issues or {}) do issues[#issues+1]=issue end
 		return false,not ok and routes or {"mpp.output_balance_blocked"},{routes=combined,issues=issues}
 	end
-	state.balanced_output_count=outputs
+	state.balanced_output_count=stage.count
 	return true,combined
 end
 
 balancer.geometry = geometry
 balancer.equipment = equipment
+function balancer.plan(state,route)
+	local stage,err,details=balancer.prepare(state)
+	if not stage then return false,err,details end
+	local connection=stage.connection
+	local ok,routes,diagnostic=route(connection)
+	return balancer.finish(state,stage,ok,routes,diagnostic)
+end
+
 return balancer

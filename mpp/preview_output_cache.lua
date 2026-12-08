@@ -42,12 +42,13 @@ local function same_options(saved,choices)
 	return true
 end
 
-local function world(state,area,choices)
-	local result={entities={},tiles={},force=state.player.force.index,
+local function world(state,area,choices,result,seen)
+	result=result or {entities={},tiles={},force=state.player.force.index,
 		productivity=state.player.force.mining_drill_productivity_bonus,
 		stack=state.player.force.belt_stack_size_bonus,effects=table.deepcopy(state.surface.global_effect)}
 	for _,e in pairs(obstacles.find_candidates(state.surface,area)) do
-		if e.valid and obstacles.blocks_layout(e,choices) then
+		if e.valid and not (seen and seen[e]) and obstacles.blocks_layout(e,choices) then
+			if seen then seen[e]=true end
 			local p,b=e.position,e.bounding_box
 			local row=table.concat({e.name,e.type=="entity-ghost" and e.ghost_name or "",p.x,p.y,e.direction,
 				e.quality.name,e.force.index,b.left_top.x,b.left_top.y,b.right_bottom.x,b.right_bottom.y},":")
@@ -61,10 +62,11 @@ local function world(state,area,choices)
 	return result
 end
 
-local function resources_match(snapshot)
+local function resources_match(snapshot,first,last)
 	-- Older development saves have per-resource records; rebuild their basis.
 	if not snapshot.entities then return false end
-	for i,entity in ipairs(snapshot.entities) do
+	for i=first or 1,last or #snapshot.entities do
+		local entity=snapshot.entities[i]
 		if not entity.valid or entity.amount~=snapshot.amounts[i] then return false end
 		local p=entity.position
 		if p.x~=snapshot.x[i] or p.y~=snapshot.y[i] then return false end
@@ -153,14 +155,14 @@ function cache.complete(state,draft)
 	local env=basis.environment
 	if not resources_match(env.resources) or not equal(env.world,world(state,env.area,env.choices)) then return end
 	local range=state._output_preview_range
-	basis.before,basis.after={},{}
+	basis.before,basis.after,basis.static_specs={},{},{}
 	for i,spec in ipairs(state._preview_specs) do
 		-- The full planner deduplicates shared mining/output landfill. A layout
 		-- captured with landfill needs the full path so none of those tiles are lost.
 		if spec.name=="tile-ghost" then return end
 		if i<range[1] or i>range[2] then
 			local list=i<range[1] and basis.before or basis.after
-			list[#list+1]=spec
+			list[#list+1]=spec;basis.static_specs[spec]=true
 		end
 	end
 	basis.spec=common.create_belt_planner_specification(state)
@@ -174,7 +176,7 @@ function cache.complete(state,draft)
 	draft.output_basis=basis
 end
 
-function cache.resume(data)
+function cache.resume(data,incremental)
 	local draft=data.preview
 	local basis=draft.output_basis
 	if not basis or basis.geometry_revision~=geometry_revision or not draft.belt_target then return end
@@ -182,8 +184,30 @@ function cache.resume(data)
 	if not source.surface.valid or source.surface~=draft.surface or not source.player.valid
 		or (basis.direct_splitter_outlets~=nil and basis.direct_splitter_outlets~=(data.choices.belt_planner_choice==true))
 		or not same_options(env.choices,data.choices)
-		or basis.trimmed~=trimmed({_capacity_rows=basis._capacity_rows,direction_choice=source.direction_choice},draft.belt_target,data.choices)
-		or not resources_match(env.resources) or not equal(env.world,world(source,env.area,env.choices)) then return end
+		or basis.trimmed~=trimmed({_capacity_rows=basis._capacity_rows,direction_choice=source.direction_choice},draft.belt_target,data.choices) then return end
+	local snapshot=env.resources
+	if not snapshot.entities then return end
+	local first=draft.resource_check or 1
+	local last=incremental and math.min(first+1535,#snapshot.entities) or #snapshot.entities
+	if not resources_match(snapshot,first,last) then return end
+	draft.resource_check=last+1
+	local area=env.area
+	if incremental and area[2][2]-area[1][2]>64 then
+		local scan=draft.world_check or {y=area[1][2],seen={}}
+		draft.world_check=scan
+		if scan.y<area[2][2] then
+			local stop=math.min(area[2][2],scan.y+32)
+			scan.result=world(source,{{area[1][1],scan.y},{area[2][1],stop}},env.choices,scan.result,scan.seen)
+			scan.y=stop
+		end
+		if scan.y<area[2][2] or last<#snapshot.entities then return nil,true end
+		draft.world_check=nil
+		if not equal(env.world,scan.result) then return end
+	else
+		if last<#snapshot.entities then return nil,true end
+		if not equal(env.world,world(source,area,env.choices)) then return end
+	end
+	draft.resource_check=nil
 	local state={}
 	for k,v in pairs(data.choices) do state[k]=v end
 	for k,v in pairs(source) do state[k]=v end
@@ -196,18 +220,24 @@ end
 function cache.refresh(state)
 	local basis=state._output_basis
 	if not state._output_work then
-		local connection,err=planner.create_state(basis.spec,state.belt_target,state)
+		local connection,err
+		if state._routing_job then connection=state._routing_job.state
+		else connection,err=planner.create_state(basis.spec,state.belt_target,state) end
 		local routes,issues={},{}
 		if connection then
 			connection.preview_only=true
 			connection.planned=basis.planned
-			connection.grid={get_tile=function(_,x,y) return basis.occupied[y] and basis.occupied[y][x] end}
-			local ok,result,diagnostic=planner.plan(connection)
-			connection.grid=nil -- never persist a temporary function in a queued job
+			connection._mine_tiles=basis.occupied
+			connection._mine_mask=basis.mask
+			state._routing_job=state._routing_job or planner.start_plan(connection)
+			local ok,result,diagnostic=planner.step_plan(state._routing_job)
+			basis.mask=connection._mine_mask
+			if ok==nil then return true end
+			state._routing_job=nil
 			if ok then routes=result;state.balanced_output_count=connection.balanced_output_count
 			else err=result;routes=diagnostic and diagnostic.routes or {};issues=diagnostic and diagnostic.issues or {} end
 			connection._preview_specs={}
-			state._output_work=work.begin(connection,routes,ok)
+			state._output_work=work.begin(connection,routes,false)
 		end
 		if err and #issues==0 then issues={{position=state.belt_target.position,reason=err}} end
 		state._preview_issues=issues;state.preview_error=err

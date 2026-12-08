@@ -159,7 +159,7 @@ end
 
 ---@param state BeltinatorState
 function task_runner.belt_plan_task(state)
-	belt_planner.layout(state)
+	return belt_planner.layout(state,true)
 end
 
 return task_runner

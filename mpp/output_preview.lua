@@ -5,6 +5,8 @@ local builder = require("mpp.builder")
 local common = require("layouts.common")
 local capacity = require("mpp.belt_capacity")
 local forced_build = require("mpp.forced_build")
+local obstacles=require("mpp.obstacles")
+local util=require("mpp.mpp_util")
 local work=require("mpp.preview_construction")
 local output = {}
 
@@ -33,29 +35,34 @@ local function prepare(data,preview_only,mode)
 	state.output_only=true
 	state.preview_only=preview_only
 	state._preview_specs={}
-	local ok,routes,diagnostic=planner.plan(state)
-	if not ok then return state,routes,diagnostic end
-	return state,nil,{routes=routes,issues={}}
+	return state
 end
 
 function output.start_refresh(data)
 	local draft=data.preview
 	draft.output_job=nil
 	if not draft.belt_target then draft.ready=false;draft.error=nil;draft.warning=nil;draft.specs={};draft.issues={};return end
-	local state,err,diagnostic=prepare(data,true)
-	draft.error=err
-	draft.warning=state and state.preview_warning
-	draft.issues=diagnostic and diagnostic.issues or {{position=draft.belt_target.position,reason=err}}
+	local state,err=prepare(data,true)
+	draft.error=err;draft.warning=state and state.preview_warning;draft.route_preview=nil
+	draft.issues=err and {{position=draft.belt_target.position,reason=err}} or {}
 	draft.specs={};draft.ready=false;draft.entity_count=0;draft.tile_count=0
-	if state and diagnostic then
-		draft.output_job=work.begin(state,diagnostic.routes,err==nil)
-	end
+	if state then draft.output_job={routing=planner.start_plan(state)} end
 end
 
 function output.step_refresh(data,limit)
 	local draft=data.preview
 	local job=draft.output_job
 	if not job then return true end
+	if job.routing then
+		local ok,result,diag=planner.step_plan(job.routing)
+		if ok==nil then return false end
+		local state=job.routing.state
+		local routes=ok and result or diag and diag.routes or {}
+		if not ok then draft.error=result;draft.issues=diag and diag.issues or {{position=draft.belt_target.position,reason=result}} end
+		job=work.begin(state,routes,false);draft.output_job=job
+		if ok then draft.route_preview={revision=draft.revision,routes=routes,count=state.balanced_output_count,ignored=state._route_ignored};job.keep_routes=true end
+		return false
+	end
 	if not work.step(job,limit) then return false end
 	draft.specs=job.state._preview_specs
 	draft.output_job=nil
@@ -72,22 +79,7 @@ function output.refresh(data)
 	return data.preview.ready
 end
 
-function output.apply(data,mode,facility_removal)
-	if data.choices.remove_entities_choice then
-		facility_removal=facility_removal or mode==nil
-		mode=defines.build_mode.superforced
-	end
-
-	local fallback=not facility_removal and data.preview.error and mode or nil
-	local state,err,diagnostic=prepare(data,mode~=nil,fallback)
-	if err and mode and not fallback and not facility_removal then state,err,diagnostic=prepare(data,true,mode) end
-	if err or not state or #diagnostic.routes==0 then data.preview.error=err or {"mpp.preview_empty"};data.preview.ready=false;return false end
-	local create=builder.create_entity_builder(state,{do_deconstruction=true})
-	for _,spec in ipairs(diagnostic.routes) do create(spec) end
-	planner.place_landfill(state,diagnostic.routes)
-	if mode and not forced_build.apply(state,mode) then
-		data.preview.error={"mpp.preview_force_empty"};data.preview.ready=false;return false
-	end
+local function finish_build(data,state,mode)
 	if not mode then pole_connections.connect(state) end
 	local source=data.last_state
 	for _,object in pairs(state._render_objects or {}) do
@@ -100,6 +92,118 @@ function output.apply(data,mode,facility_removal)
 	source.output_balance_choice=data.choices.output_balance_choice
 	source.output_belt_count_choice=data.choices.output_belt_count_choice
 	return true
+end
+
+-- Own only newly issued orders while building. This makes it possible to
+-- unwind an interrupted batch without touching the previously applied mine.
+function output.rollback(job)
+	if not job or not job.owns_build then return end
+	local state=job.build
+	for _,ghost in ipairs(state._collected_ghosts) do if ghost.valid then ghost.destroy() end end
+	for _,entity in ipairs(state._deconstruction_orders) do
+		if entity.valid then entity.cancel_deconstruction(job.force) end
+	end
+end
+
+local function own_build(state,ignored,count)
+	state.balanced_output_count=count
+	state._collected_ghosts={};state._deconstruction_orders={}
+	state._route_ignored={};state._owned_ghost_units={}
+	for id in pairs(ignored or {}) do state._route_ignored[id]=true;state._owned_ghost_units[id]=true end
+	state._owned_ghost_list=state._collected_ghosts;state._owned_ghost_scan_length=0
+end
+
+function output.step_build(data)
+	local draft=data.preview
+	local job=draft.output_job
+	local state=job.build
+	local function fail(err)
+		output.rollback(job)
+		draft.applying=false;draft.ready=false;draft.output_job=nil;draft.route_preview=nil;draft.error=err
+		draft.issues={{position=draft.belt_target.position,reason=err}}
+		return "failed"
+	end
+	local function replan(force)
+		if job.owns_build then output.rollback(job) end
+		local next_state,err=prepare(data,job.mode~=nil,force)
+		if not next_state then return fail(err) end
+		job.build=next_state;job.routing=planner.start_plan(next_state);job.phase="route"
+		job.owns_build=false;job.next_spec=1;job.force_attempt=force
+	end
+	local function blocked()
+		if not job.retried then job.retried=true;return replan(job.force_attempt) end
+		return fail({"mpp.msg_obstacle_route_failed"})
+	end
+	if job.phase=="route" then
+		local ok,routes=planner.step_plan(job.routing)
+		if ok==nil then return end
+		if not ok then
+			if job.mode and not job.force_attempt and not job.facility then return replan(job.mode) end
+			return fail(routes)
+		end
+		job.routing=nil;job.routes=routes;job.phase="check"
+		own_build(state,state._route_ignored,state.balanced_output_count);job.owns_build=true
+		return
+	end
+	if job.phase=="fill" then
+		planner.place_landfill(state,job.routes)
+		if job.mode and not forced_build.apply(state,job.mode) then return fail({"mpp.preview_force_empty"}) end
+		local source=data.last_state
+		source._collected_ghosts=source._collected_ghosts or {}
+		for _,ghost in ipairs(state._collected_ghosts) do source._collected_ghosts[#source._collected_ghosts+1]=ghost end
+		source._deconstruction_orders=source._deconstruction_orders or {}
+		for _,e in ipairs(state._deconstruction_orders) do source._deconstruction_orders[#source._deconstruction_orders+1]=e end
+		state._collected_ghosts=source._collected_ghosts;state._deconstruction_orders=source._deconstruction_orders
+		job.owns_build=false
+		finish_build(data,state,job.mode);draft.output_job=nil
+		return "built"
+	end
+	local last=math.min(job.next_spec+95,#job.routes)
+	state._route_chunks={}
+	local create=job.phase=="build" and builder.create_entity_builder(state,{do_deconstruction=true})
+	local c=state.coords
+	for i=job.next_spec,last do
+		local p=job.routes[i]
+		if create then
+			local copy={};for k,v in pairs(p) do copy[k]=v end
+			local placed=create(copy)
+			if not placed then return blocked() end
+			if placed.unit_number and placed==state._collected_ghosts[#state._collected_ghosts] then
+				state._route_ignored[placed.unit_number]=true
+			end
+		else
+			local pos=util.revert_world(c.gx,c.gy,state.direction_choice,p.grid_x,p.grid_y,c.tw,c.th)
+			if not obstacles.can_place(state,p.name,{x=pos[1],y=pos[2]},util.bp_direction[state.direction_choice][p.direction or 0]) then return blocked() end
+		end
+	end
+	job.next_spec=last+1
+	if last==#job.routes then
+		job.next_spec=1;job.phase=job.phase=="check" and "build" or "fill"
+	end
+end
+
+function output.apply(data,mode,facility_removal,queued)
+	if data.choices.remove_entities_choice then
+		facility_removal=facility_removal or mode==nil
+		mode=defines.build_mode.superforced
+	end
+
+	local draft=data.preview
+	local route=draft.route_preview
+	local force=not facility_removal and draft.error and mode or nil
+	local state,err=prepare(data,mode~=nil,force)
+	if not state then draft.error=err;draft.ready=false;return false end
+	local job={build=state,force=state.player.force,mode=mode,facility=facility_removal,force_attempt=force,next_spec=1}
+	if not draft.error and route and route.revision==draft.revision and #route.routes>0 then
+		own_build(state,route.ignored,route.count);job.owns_build=true
+		job.routes=route.routes;job.phase="check"
+	else job.routing=planner.start_plan(state);job.phase="route" end
+	draft.applying=true;draft.ready=false;draft.output_job=job
+	if queued then return true end
+	local action
+	repeat action=output.step_build(data) until action
+	draft.applying=false
+	return action=="built"
 end
 
 return output

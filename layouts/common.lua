@@ -1302,25 +1302,36 @@ function common.save_belt_specification(state)
 	return belt_planner_spec
 end
 
-function common.prepare_belt_connection(state)
+function common.prepare_belt_connection(state,incremental)
 	state.balanced_output_count=nil
 	if not state.belt_planner_choice or not state.belt_target then return true end
-	local spec = common.create_belt_planner_specification(state)
-	if not spec then return true end
-	local connection, err = belt_planner.create_state(spec, state.belt_target, state)
-	if not connection then
-		if state.preview_only then state._preview_issues={{position=state.belt_target.position,reason=err}} end
-		return false, err
+	local connection
+	if state._connection_job then connection=state._connection_job.state
+	else
+		local spec = common.create_belt_planner_specification(state)
+		if not spec then return true end
+		local err
+		connection, err = belt_planner.create_state(spec, state.belt_target, state)
+		if not connection then
+			if state.preview_only then state._preview_issues={{position=state.belt_target.position,reason=err}} end
+			return false, err
+		end
+		connection.preview_only=state.preview_only
+		connection.grid = state.grid
+		connection.planned = {}
+		for _, list in pairs{state.builder_miners or {}, state.builder_pipes or {}, state.builder_belts or {},
+			state.builder_power_poles or {}, state.builder_lamps or {}, state.builder_beacons or {}, state.builder_all or {},
+			state._outlet_reserved or state._ore_filter_reserved or {}} do
+			for _, entity in ipairs(list) do connection.planned[#connection.planned+1] = entity end
+		end
 	end
-	connection.preview_only=state.preview_only
-	connection.grid = state.grid
-	connection.planned = {}
-	for _, list in pairs{state.builder_miners or {}, state.builder_pipes or {}, state.builder_belts or {},
-		state.builder_power_poles or {}, state.builder_lamps or {}, state.builder_beacons or {}, state.builder_all or {},
-		state._outlet_reserved or state._ore_filter_reserved or {}} do
-		for _, entity in ipairs(list) do connection.planned[#connection.planned+1] = entity end
-	end
-	local ok, entities, diagnostic = belt_planner.plan(connection)
+	local ok,entities,diagnostic
+	if incremental then
+		state._connection_job=state._connection_job or belt_planner.start_plan(connection)
+		ok,entities,diagnostic=belt_planner.step_plan(state._connection_job)
+		if ok==nil then return nil end
+		state._connection_job=nil
+	else ok,entities,diagnostic=belt_planner.plan(connection) end
 	if not ok then
 		if diagnostic then
 			state.builder_belt_connections=diagnostic.routes

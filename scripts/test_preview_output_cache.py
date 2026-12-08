@@ -27,7 +27,7 @@ if args.output:
 results = Path(tempfile.mkdtemp(prefix="preview-output-cache-", dir=args.output)).resolve()
 digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 
-for phase in ("save", "reload-render", "reload-output"):
+for phase in ("save", "reload-render", "reload-route", "reload-output"):
     root = results / phase
     (root / "mods").mkdir(parents=True)
     (root / "data/saves").mkdir(parents=True)
@@ -91,6 +91,6 @@ for phase in ("save", "reload-render", "reload-output"):
         if phase != "reload-output":
             source = checkpoint
 
-(results / "result.json").write_text(json.dumps({"save_reload": True, "pending_render_reload": True, "pending_construction_reload": True, "input_invalidation": True,
+(results / "result.json").write_text(json.dumps({"save_reload": True, "pending_render_reload": True, "pending_routing_reload": True, "pending_construction_reload": True, "input_invalidation": True,
                                                  "preview_apply_parity": True, "undo_clean": True}, indent=2) + "\n")
 print(f"Native output-cache checks passed: {results}")

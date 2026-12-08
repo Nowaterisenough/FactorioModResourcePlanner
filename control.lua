@@ -32,20 +32,13 @@ function task_runner_handler(event)
 	belt_planner.restore_cursors()
 	preview.tick()
 	if #storage.immediate_tasks > 0 then
-		local tasks = storage.immediate_tasks
-		storage.immediate_tasks = {}
-		for _, task in ipairs(tasks) do
-			if not debugadapter then
-				task_runner.belt_plan_task(task --[[@as BeltinatorState]])
-			else
-				local success
-				success, tick_result = pcall(task_runner.belt_plan_task, task)
-				if success == false then
-					game.print(tick_result)
-					tick_result = false
-				end
-			end
-		end
+		local task=storage.immediate_tasks[1]
+		local done
+		if debugadapter then
+			local ok,result=pcall(task_runner.belt_plan_task,task)
+			if ok then done=result else game.print(result);done=false end
+		else done=task_runner.belt_plan_task(task) end
+		if done~=nil then table.remove(storage.immediate_tasks,1) end
 	end
 	
 	if #storage.tasks > 0 then

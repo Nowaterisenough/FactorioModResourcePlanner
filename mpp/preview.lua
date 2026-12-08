@@ -17,12 +17,39 @@ local function destroy(objects,retained)
 	end
 end
 
+-- Detached handles never participate in a later reuse pass. Reclaim them in
+-- bounded batches, including when an unfinished preview is superseded.
+local function retire(objects,retained)
+	if not objects or #objects<=256 then destroy(objects,retained);return end
+	storage.preview_cleanup=storage.preview_cleanup or {}
+	local jobs=storage.preview_cleanup
+	jobs[#jobs+1]={objects=objects,retained=retained,index=1}
+	script.on_event(defines.events.on_tick,task_runner_handler)
+end
+
+local function cleanup_step()
+	local jobs=storage.preview_cleanup
+	if not jobs then return end
+	local job=jobs[1]
+	local last=math.min(#job.objects,job.index+255)
+	for i=job.index,last do
+		local object=job.objects[i]
+		if object.valid and not (job.retained and job.retained[object.id]) then object.destroy() end
+	end
+	job.index=last+1
+	if last==#job.objects then table.remove(jobs,1);if #jobs==0 then storage.preview_cleanup=nil end end
+end
+
 local function cancel_render(draft)
-	if draft then draft.output_job=nil end
+	if draft then
+		if draft.output_job and draft.output_job.build then output_preview.rollback(draft.output_job) end
+		draft.output_job=nil
+	end
 	if not draft or not draft.render_job then return end
 	-- Old handles may have been reused; keep them until the next redraw, but
 	-- immediately remove newly allocated layers from an abandoned revision.
-	destroy(draft.render_job.objects,draft.render_job.retained)
+	if draft.sprite_renderings then draft.sprite_renderings.records=nil end
+	retire(draft.render_job.objects,draft.render_job.retained)
 	draft.render_job=nil
 end
 
@@ -50,7 +77,7 @@ function preview.remove_player(player_index)
 	if not data then return end
 	if data.preview then
 		cancel_render(data.preview)
-		destroy(data.preview.renderings)
+		retire(data.preview.renderings)
 		data.preview=nil
 	end
 	if data.last_state then preview.dispose_task(data.last_state) end
@@ -127,7 +154,7 @@ function preview.cancel(data,force,keep_selection)
 		end
 	end
 	stop_tasks(data.preview and data.preview.player_index or -1)
-	if data.preview then cancel_render(data.preview);destroy(data.preview.renderings) end
+	if data.preview then cancel_render(data.preview);retire(data.preview.renderings) end
 	if not (keep_selection and data.input_mode == "select") then input_mode.idle(data) end
 	data.preview=nil
 	preview.update_gui(data)
@@ -154,6 +181,7 @@ function preview.request(data,output_change,typing)
 	local draft=data.preview
 	if not draft or draft.applying then return end
 	if not output_change then draft.output_basis=nil end
+	draft.resource_check,draft.world_check=nil,nil
 	draft.output_change=output_change==true
 	local oil=data.choices.layout_choice=="oil"
 	local belts=not oil and not mining_output.local_collection(data.choices)
@@ -230,6 +258,7 @@ function preview.select(event,append)
 end
 
 function preview.has_pending()
+	if storage.preview_cleanup then return true end
 	for _,data in pairs(storage.players or {}) do
 		if data.preview and (data.preview.refresh_at or data.preview.render_job or data.preview.output_job) then return true end
 	end
@@ -237,18 +266,28 @@ function preview.has_pending()
 end
 
 function preview.tick()
+	cleanup_step()
 	for _,data in pairs(storage.players) do
 		local draft=data.preview
 		if draft and draft.render_job then
 			local job=draft.render_job
-			local objects,retained=preview_renderer.step(draft,job,4096)
+			local objects,retained=preview_renderer.step(draft,job,192)
 			if objects then
-				destroy(draft.renderings,retained);draft.renderings=objects
+				retire(draft.renderings,retained);draft.renderings=objects
 				draft.render_job=nil;draft.ready=job.ready
 				finish_render(data,draft,job.state)
 			end
 		end
-		if draft and draft.output_job then
+		if draft and draft.output_job and draft.output_job.build then
+			local ok,action=pcall(output_preview.step_build,data)
+			if not ok then
+				log("Output construction failed: "..tostring(action));output_preview.rollback(draft.output_job)
+				draft.applying=false;draft.output_job=nil;preview.invalidate(data,{"mpp.preview_failed"})
+			elseif action=="built" then
+				input_mode.idle(data,game.get_player(draft.player_index));draft.applying=false;preview.cancel(data)
+			elseif action=="failed" then render(data,draft);preview.update_gui(data) end
+			goto next_player
+		elseif draft and draft.output_job then
 			local ok,done=pcall(output_preview.step_refresh,data)
 			if not ok then
 				log("Output preview construction failed: "..tostring(done))
@@ -263,12 +302,14 @@ function preview.tick()
 				if not ok then log("Output preview validation failed: "..tostring(err));draft.ready=false;draft.error={"mpp.preview_failed"} end
 				if not draft.output_job then render(data,draft) end
 			else
-				local reused=draft.output_change and output_cache.resume(data)
+				local reused,pending
+				if draft.output_change then reused,pending=output_cache.resume(data,true) end
+				if pending then draft.refresh_at=game.tick+1;goto next_player end
 				if reused then
 					storage.tasks[#storage.tasks+1]=reused
 					goto next_player
 				end
-				draft.output_basis=nil
+				draft.output_basis=nil;draft.resource_check=nil;draft.world_check=nil
 				local resources={}
 				for _,entity in pairs(draft.resources) do if entity.valid then resources[#resources+1]=entity end end
 				draft.resources=resources
@@ -313,7 +354,7 @@ end
 
 render = function(data,draft,state)
 	cancel_render(draft)
-	if #(draft.specs or {})>2048 then
+	if #(draft.specs or {})>192 then
 		local job=preview_renderer.begin(draft,data.choices)
 		job.ready=draft.ready;job.state=state
 		draft.ready=false;draft.render_job=job
@@ -321,7 +362,7 @@ render = function(data,draft,state)
 		script.on_event(defines.events.on_tick,task_runner_handler)
 	else
 		local objects,retained=preview_renderer.render(draft,data.choices)
-		destroy(draft.renderings,retained)
+		retire(draft.renderings,retained)
 		draft.renderings=objects
 		finish_render(data,draft,state)
 	end
@@ -428,7 +469,12 @@ function preview.apply(data,mode)
 	local player=game.get_player(draft.player_index)
 	if not player or player.surface~=draft.surface then return false end
 	if draft.output_only then
-		if output_preview.apply(data,mode,facility_removal) then input_mode.idle(data,player);preview.cancel(data);return true end
+		if output_preview.apply(data,mode,facility_removal,true) then
+			if draft.output_job then
+				preview.update_gui(data);script.on_event(defines.events.on_tick,task_runner_handler)
+			else input_mode.idle(data,player);preview.cancel(data) end
+			return true
+		end
 		render(data,draft);preview.update_gui(data);return false
 	end
 	input_mode.idle(data, player)

@@ -126,6 +126,20 @@ assert(not search(start,finish,W,corridor,bounds),"passability cache escaped its
 closed=false
 assert(search(start,finish,W,corridor,bounds),"a negative cache survived another search")
 cases=cases+3
+-- A detour with a distant gap must survive multiple updates with exactly
+-- the same tie-breaking, path and remaining search budget.
+do
+ local box={x1=-50,y1=-50,x2=50,y2=50}
+ local first,last={x=38,y=0},{x=-38,y=0}
+ local function passable(x,y) return x~=0 or y==44 end
+ local whole,sliced={remaining=131072},{remaining=131072}
+ local expected=assert(search(first,last,W,passable,box,nil,whole))
+ local progress,steps={},0
+ local actual,pending
+ repeat actual,pending=search(first,last,W,passable,box,nil,sliced,progress);steps=steps+1 until not pending
+ assert(steps>1 and #actual==#expected and whole.remaining==sliced.remaining)
+ for i,p in ipairs(actual) do assert(p.x==expected[i].x and p.y==expected[i].y) end
+end
 local budget={remaining=1}
 assert(not search(start,finish,W,corridor,bounds,nil,budget) and budget.remaining==0,"node budget was bypassed")
 assert(not search(start,finish,W,function() error("zero-budget search checked cells") end,bounds,nil,{remaining=0}))

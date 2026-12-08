@@ -3,14 +3,14 @@ local planner=require("mpp.belt_planner")
 local util=require("mpp.mpp_util")
 local obstacles=require("mpp.obstacles")
 local work={}
-work.budget=4096
+work.budget=192
 
 function work.begin(state,routes,checked)
 	return {state=state,routes=routes or {},next_spec=1,checked_tick=checked and game.tick,phase="entities"}
 end
 
-local function search_area(job,first,last)
-	local state=job.state
+function work.search_area(job,first,last,state)
+	state=state or job.state
 	local c=state.coords
 	local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
 	local margin=0
@@ -35,9 +35,17 @@ function work.step(job,limit)
 	local state=job.state
 	if job.phase=="entities" then
 		local last=math.min(#job.routes,job.next_spec+(limit or work.budget)-1)
-		if job.checked_tick~=game.tick then search_area(job,job.next_spec,last) end
+		if state._route_ignored then state._route_chunks={}
+		elseif job.checked_tick~=game.tick then work.search_area(job,job.next_spec,last) end
 		local create=builder.create_entity_builder(state,{diagnostic=true,obstacles_checked=job.checked_tick==game.tick})
-		for i=job.next_spec,last do create(job.routes[i]) end
+		for i=job.next_spec,last do
+			local spec=job.routes[i]
+			if job.keep_routes then
+				local copy={};for k,v in pairs(spec) do copy[k]=v end
+				spec=copy
+			end
+			create(spec)
+		end
 		job.next_spec=last+1
 		if last<#job.routes then return false end
 		job.phase="fill"

@@ -1767,7 +1767,15 @@ function layout:prepare_connections(state)
 		return "prepare_beacons"
 	end
 	output_cache.capture(state)
-	local ok, err = common.prepare_belt_connection(state)
+	return self:route_connections(state)
+end
+
+function layout:route_connections(state)
+	local ok, err = common.prepare_belt_connection(state,state.layout_choice~="blueprints")
+	if ok==nil then
+		if state._callback=="route_connections" then return true end
+		return "route_connections"
+	end
 	if not ok then
 		state.preview_error = err
 		if not state.preview_only then state.player.print(err);return false end

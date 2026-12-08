@@ -322,7 +322,7 @@ local function world(state, x, y)
 end
 
 -- Track arrival direction and penalize turns so equal-length routes use long straight runs.
-local function path(start, finish, finish_direction, allowed, bounds, penalty, budget)
+local function path(start, finish, finish_direction, allowed, bounds, penalty, budget, progress)
 	local heap, best, allowed_cells = {}, {}, {}
 	local penalties=penalty and {}
 	local turn_cost = 8
@@ -345,6 +345,13 @@ local function path(start, finish, finish_direction, allowed, bounds, penalty, b
 	end
 	-- Heap entries and predecessor links are integer indices in dense columns.
 	local scores,turn_counts,distances,xs,ys,arrivals,costs,parents,keys={},{},{},{},{},{},{},{},{}
+	local saved=progress and progress.search
+	if saved then
+		heap,best,allowed_cells,penalties=saved.heap,saved.best,saved.allowed_cells,saved.penalties
+		scores,turn_counts,distances=saved.scores,saved.turn_counts,saved.distances
+		xs,ys,arrivals,costs,parents,keys=saved.xs,saved.ys,saved.arrivals,saved.costs,saved.parents,saved.keys
+		sequence,heap_size=saved.sequence,saved.heap_size
+	end
 	local function before(a,b)
 		if scores[a]~=scores[b] then return scores[a]<scores[b] end
 		if turn_counts[a]~=turn_counts[b] then return turn_counts[a]<turn_counts[b] end
@@ -387,34 +394,42 @@ local function path(start, finish, finish_direction, allowed, bounds, penalty, b
 		end
 		return node
 	end
-	if start.x==finish.x and start.y==finish.y and WEST==(finish_direction+SOUTH)%ROTATION then return end
-	local distance=abs(start.x-finish.x)+abs(start.y-finish.y)
-	if budget and (budget.remaining<=0 or budget.total and budget.total.remaining<=0) then return end
-	if distance>0 then
-		-- A sealed destination cannot be reached, regardless of turns or congestion costs.
-		local entry=false
-		for _,dir in ipairs(search_directions) do
-			if dir~=(finish_direction+SOUTH)%ROTATION then
-				local delta=util.direction_coord[dir]
-				local x,y=finish.x-delta.x,finish.y-delta.y
-				if x==start.x and y==start.y then entry=true;break end
-				if x>=bounds.x1 and x<=bounds.x2 and y>=bounds.y1 and y<=bounds.y2 then
-					local cell=node_key(x,y,dir)-dir/4
-					local passable=not not allowed(x,y)
-					allowed_cells[cell]=passable
-					if passable then entry=true;break end
+	if not saved then
+		if start.x==finish.x and start.y==finish.y and WEST==(finish_direction+SOUTH)%ROTATION then return end
+		local distance=abs(start.x-finish.x)+abs(start.y-finish.y)
+		if budget and (budget.remaining<=0 or budget.total and budget.total.remaining<=0) then return end
+		if distance>0 then
+			-- A sealed destination cannot be reached, regardless of turns or congestion costs.
+			local entry=false
+			for _,dir in ipairs(search_directions) do
+				if dir~=(finish_direction+SOUTH)%ROTATION then
+					local delta=util.direction_coord[dir]
+					local x,y=finish.x-delta.x,finish.y-delta.y
+					if x==start.x and y==start.y then entry=true;break end
+					if x>=bounds.x1 and x<=bounds.x2 and y>=bounds.y1 and y<=bounds.y2 then
+						local cell=node_key(x,y,dir)-dir/4
+						local passable=not not allowed(x,y)
+						allowed_cells[cell]=passable
+						if passable then entry=true;break end
+					end
 				end
 			end
+			if not entry then return end
 		end
-		if not entry then return end
+		local cost=distance==0 and WEST~=finish_direction and turn_cost or 0
+		local k=node_key(start.x,start.y,WEST)
+		best[k]=cost
+		push(cost+estimate(start.x,start.y,WEST),0,distance,start.x,start.y,WEST,cost,nil,k)
 	end
-	local cost=distance==0 and WEST~=finish_direction and turn_cost or 0
-	local k=node_key(start.x,start.y,WEST)
-	best[k]=cost
-	push(cost+estimate(start.x,start.y,WEST),0,distance,start.x,start.y,WEST,cost,nil,k)
 	local visits=0
 	local limit=min(131072,budget and budget.remaining or math.huge,budget and budget.total and budget.total.remaining or math.huge)
 	while heap_size>0 and visits<limit do
+		if progress and visits>=256 then
+			progress.search={heap=heap,best=best,allowed_cells=allowed_cells,penalties=penalties,scores=scores,
+				turn_counts=turn_counts,distances=distances,xs=xs,ys=ys,arrivals=arrivals,costs=costs,parents=parents,
+				keys=keys,sequence=sequence,heap_size=heap_size}
+			return nil,true
+		end
 		local node=pop()
 		local nx,ny,arrival,previous_cost=xs[node],ys[node],arrivals[node],costs[node]
 		if previous_cost==best[keys[node]] then
@@ -609,12 +624,19 @@ local function mine_outlet_path(start, finish, dir, allowed, budget, outer_x, ga
 end
 
 -- Monotone moves retain minimum belt length; vertical-first search postpones outward expansion.
-local function edge_path(start, finish, allowed, key, budget)
+local function edge_path(start, finish, allowed, key, budget, progress)
 	if finish.x>start.x then return end
 	local step=finish.y>start.y and 1 or -1
 	local xs,ys,stages,dead={start.x},{start.y},{0},{}
 	local depth=1
+	local saved=progress and progress.search
+	if saved then xs,ys,stages,dead,depth=saved.xs,saved.ys,saved.stages,saved.dead,saved.depth end
+	local steps=0
 	while depth>0 do
+		if progress and steps>=512 then
+			progress.search={xs=xs,ys=ys,stages=stages,dead=dead,depth=depth};return nil,true
+		end
+		steps=steps+1
 		local x,y=xs[depth],ys[depth]
 		if x==finish.x and y==finish.y then
 			local route={}
@@ -640,22 +662,8 @@ local function edge_path(start, finish, allowed, key, budget)
 	end
 end
 
-local function route_bundle(state, reverse, negotiate, outer_corridor, backward_budget, context, edge_priority, lane_band)
-	local spec, dir = state.belt_specification, state.belt_direction
-	local corners=negotiate or backward_budget or edge_priority
-	context=context or {}
-	local key=context.key
-	if not key then
-		local cell_rows,cell_count={},0
-		key=function(x,y)
-			local row=cell_rows[y]
-			if not row then row={};cell_rows[y]=row end
-			local id=row[x]
-			if not id then cell_count=cell_count+1;id=cell_count;row[x]=id end
-			return id
-		end
-		context.key=key
-	end
+local function prepare_bundle(state,reverse,negotiate,corners,context,edge_priority,lane_band,key)
+	local spec,dir=state.belt_specification,state.belt_direction
 	local occupied, reserved, sources, outputs, result = {}, {}, {}, {}, {}
 	local x1,y1,x2,y2 = state.belt_x,state.belt_y,state.belt_x,state.belt_y
 	local exit_x,exit_y=state.belt_x,state.belt_y
@@ -713,9 +721,11 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 				end
 			end
 		end
-		for _, ghost in pairs(state._collected_ghosts or {}) do
+		for _, ghost in pairs(not state._mine_mask and state._collected_ghosts or {}) do
 			if ghost.valid and ghost.type=="entity-ghost" then occupy(ghost.bounding_box) end
 		end
+		local mask=state._mine_mask
+		if mask then x1,y1,x2,y2=min(x1,mask.x1),min(y1,mask.y1),max(x2,mask.x2),max(y2,mask.y2) end
 		-- Geometry gets the first contiguous cell IDs, before reservations or routes allocate more.
 		context.occupied_count=#occupied
 		context.bounds={x1,y1,x2,y2}
@@ -810,16 +820,6 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 			end
 		end
 	end
-	local safe_cache,grid_clear=context.safe or {},context.grid_clear or {}
-	context.safe,context.grid_clear=safe_cache,grid_clear
-	local can_place
-	local function safe(x,y,k)
-		if safe_cache[k]==nil then
-			can_place=can_place or obstacles.placement_checker(state,state.belt_choice,NORTH)
-			safe_cache[k]=can_place(world(state,x,y))
-		end
-		return safe_cache[k]
-	end
 	local order={}
 	for i=1,spec.count do order[i]=i end
 	if dir==SOUTH or (dir==EAST and exit_y>=spec[spec.count].y) then
@@ -839,13 +839,58 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 			return a<b
 		end)
 	end
-	local completed={}
-	local lane_routes, usage, history = {}, {}, {}
-	local budget=backward_budget or edge_priority and {remaining=65536} or negotiate and {remaining=262144} or nil
-	if budget then budget.total=context.budget else budget=context.budget end
-	for pass=1,negotiate and 32 or 1 do
-		result,completed={},{}
-		for _, i in ipairs(order) do
+	return {
+		occupied=occupied,reserved=reserved,sources=sources,outputs=outputs,
+		x1=x1,y1=y1,x2=x2,y2=y2,
+		exit_x=exit_x,exit_y=exit_y,output_y1=output_y1,output_y2=output_y2,
+		source_left=source_left,perpendicular_backwards=perpendicular_backwards,middle_turn_ranks=middle_turn_ranks,bounds=bounds,
+		departures=departures,arrivals=arrivals,order=order,
+	}
+end
+
+local function route_bundle(state, reverse, negotiate, outer_corridor, backward_budget, context, edge_priority, lane_band)
+	local spec, dir = state.belt_specification, state.belt_direction
+	local corners=negotiate or backward_budget or edge_priority
+	context=context or {}
+	local rows=context.cell_rows or {}
+	context.cell_rows=rows
+	local function key(x,y)
+		local row=rows[y]
+		if not row then row={};rows[y]=row end
+		local id=row[x]
+		if not id then context.cell_count=(context.cell_count or 0)+1;id=context.cell_count;row[x]=id end
+		return id
+	end
+	local bundle=context.bundle
+	if not bundle then
+		local err,diagnostic
+		bundle,err,diagnostic=prepare_bundle(state,reverse,negotiate,corners,context,edge_priority,lane_band,key)
+		if not bundle then return false,err,diagnostic end
+		if context.sliced then context.bundle=bundle end
+	end
+	local occupied,reserved,sources,outputs=bundle.occupied,bundle.reserved,bundle.sources,bundle.outputs
+	local x1,y1,x2,y2=bundle.x1,bundle.y1,bundle.x2,bundle.y2
+	local exit_x,exit_y,output_y1,output_y2=bundle.exit_x,bundle.exit_y,bundle.output_y1,bundle.output_y2
+	local source_left,perpendicular_backwards,middle_turn_ranks,bounds=bundle.source_left,bundle.perpendicular_backwards,bundle.middle_turn_ranks,bundle.bounds
+	local departures,arrivals,order=bundle.departures,bundle.arrivals,bundle.order
+	local safe_cache,grid_clear=context.safe or {},context.grid_clear or {}
+	context.safe,context.grid_clear=safe_cache,grid_clear
+	local can_place
+	local function safe(x,y,k)
+		if safe_cache[k]==nil then
+			can_place=can_place or obstacles.placement_checker(state,state.belt_choice,NORTH)
+			safe_cache[k]=can_place(world(state,x,y))
+		end
+		return safe_cache[k]
+	end
+	local completed,result=bundle.completed or {},bundle.result or {}
+	local lane_routes, usage, history = bundle.lanes or {}, bundle.usage or {}, bundle.history or {}
+	local budget=bundle.budget or backward_budget or edge_priority and {remaining=65536} or negotiate and {remaining=262144} or nil
+	if budget and budget~=context.budget then budget.total=context.budget else budget=context.budget end
+	for pass=bundle.pass or 1,negotiate and 32 or 1 do
+		if not bundle.next_lane then result,completed={},{} end
+		for lane=bundle.next_lane or 1,#order do
+			local i=order[lane]
 			local start,finish=sources[i],outputs[i]
 			local delta=util.direction_coord[dir]
 			local approach={x=finish.x-delta.x,y=finish.y-delta.y}
@@ -853,11 +898,11 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 			local function allowed(x,y)
 				local k=key(x,y)
 				local own_start=x==start.x and y==start.y
-				if (reserved[k] and reserved[k]~=i) or (not (own_start and not routing) and occupied[k]) then return false end
+				if (reserved[k] and reserved[k]~=i) or (not (own_start and not routing) and (occupied[k] or state._mine_mask and state._mine_mask.rows[y] and state._mine_mask.rows[y][x])) then return false end
 				if not own_start then
 					local clear=grid_clear[k]
 					if clear==nil then
-						local tile=state.grid and state.grid:get_tile(x,y)
+						local tile=state.grid and state.grid:get_tile(x,y) or state._mine_tiles and state._mine_tiles[y] and state._mine_tiles[y][x]
 						clear=not tile or not tile.built_thing
 						grid_clear[k]=clear
 					end
@@ -865,91 +910,95 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 				end
 				return safe(x,y,k)
 			end
-			if not allowed(start.x,start.y) or not allowed(finish.x,finish.y)
-				or (not corners and (not allowed(start.x-1,start.y) or not allowed(approach.x,approach.y))) then
-				return false,{"mpp.msg_obstacle_route_failed"},{routes=result,completed=completed,failed_lane=i,reason="blocked"}
-			end
-			-- The fast pass uses straight endpoints; replanning also permits endpoint corners.
-			occupied[key(start.x,start.y)]=true
-			if not corners then occupied[key(finish.x,finish.y)]=true end
-			routing=true
-			local route
-			if lane_band then
-				local row=lane_band+i-1
-				local departure=source_left-departures[i]-1
-				local arrival=finish.x+arrivals[i]+1
-				if departure>=arrival then
-					route=straight_segments({{x=start.x-1,y=start.y},{x=departure,y=start.y},
-						{x=departure,y=row},{x=arrival,y=row},{x=arrival,y=finish.y},approach},allowed)
+			local route,pending
+			if not bundle.search then
+				if not allowed(start.x,start.y) or not allowed(finish.x,finish.y)
+					or (not corners and (not allowed(start.x-1,start.y) or not allowed(approach.x,approach.y))) then
+					return false,{"mpp.msg_obstacle_route_failed"},{routes=result,completed=completed,failed_lane=i,reason="blocked"}
 				end
-				if not route then return false,{"mpp.msg_obstacle_route_failed"} end
-			end
-			if not route and not corners and dir==WEST and exit_x<source_left
-				and (middle_turn_ranks or output_y2<spec[1].y or output_y1>spec[spec.count].y) then
-				local rank=middle_turn_ranks and middle_turn_ranks[i] or (output_y2<spec[1].y and i or spec.count-i+1)
-				local column=source_left-rank-1
-				if approach.x<=column then
-					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-						{x=column,y=approach.y},approach},allowed)
+				-- The fast pass uses straight endpoints; replanning also permits endpoint corners.
+				occupied[key(start.x,start.y)]=true
+				if not corners then occupied[key(finish.x,finish.y)]=true end
+				routing=true
+				if lane_band then
+					local row=lane_band+i-1
+					local departure=source_left-departures[i]-1
+					local arrival=finish.x+arrivals[i]+1
+					if departure>=arrival then
+						route=straight_segments({{x=start.x-1,y=start.y},{x=departure,y=start.y},
+							{x=departure,y=row},{x=arrival,y=row},{x=arrival,y=finish.y},approach},allowed)
+					end
+					if not route then return false,{"mpp.msg_obstacle_route_failed"} end
 				end
-			end
-			-- Outputs behind the mine need nested U-shaped corridors rather than one lane enclosing the others.
-			local top=output_y1
-			if not route and not corners and dir==WEST and exit_x>=source_left and (output_y2<spec[1].y or top>spec[spec.count].y) then
-				local above=output_y2<spec[1].y
-				local rank=above and i or spec.count-i+1
-				local column=source_left-rank-1
-				local outer_top=state.belt_input_targets and y1 or top
-				local outer_bottom=state.belt_input_targets and y2 or exit_y
-				local row=above and min(top,spec[1].y,outer_top)-rank or max(exit_y,spec[spec.count].y,outer_bottom)+rank
-				local far_column=max(exit_x+1,source_left,state.belt_input_targets and x2+1 or exit_x+1)+rank
-				route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-					{x=column,y=row},{x=far_column,y=row},{x=far_column,y=approach.y},approach},allowed)
-			end
-			-- Opposite-facing exits use nested, parallel corridors when the output band is outside the rows.
-			if not route and not corners and dir==EAST and (output_y2<spec[1].y or output_y1>spec[spec.count].y) then
-				-- Inputs may face back toward a station in front of the mine. Turn
-				-- beyond that input band instead of searching for each U-shaped lane.
-				local column=min(source_left,approach.x+1)-(exit_y<spec[1].y and i or spec.count-i+1)
-				if approach.x>=column then
-					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-						{x=column,y=approach.y},approach},allowed)
-				end
-			end
-			-- Perpendicular ports in front of the mine use a direct bend or nested U turns.
-			-- The output band can cut through the source rows; validate each corridor before
-			-- falling back to search, including earlier lanes and the balancer footprint.
-			if not route and not corners and approach.x<source_left and output_y1==output_y2 and (dir==NORTH or dir==SOUTH) then
-				if (start.y-approach.y)*delta.y<=0 then
-					route=straight_segments({{x=start.x-1,y=start.y},{x=approach.x,y=start.y},approach},allowed)
-				else
-					local rank=dir==NORTH and i-1 or spec.count-i
-					local column=source_left-perpendicular_backwards+rank
-					local row=approach.y-delta.y*rank
-					if approach.x<column then
+				if not route and not corners and dir==WEST and exit_x<source_left
+					and (middle_turn_ranks or output_y2<spec[1].y or output_y1>spec[spec.count].y) then
+					local rank=middle_turn_ranks and middle_turn_ranks[i] or (output_y2<spec[1].y and i or spec.count-i+1)
+					local column=source_left-rank-1
+					if approach.x<=column then
 						route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-							{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+							{x=column,y=approach.y},approach},allowed)
 					end
 				end
+				-- Outputs behind the mine need nested U-shaped corridors rather than one lane enclosing the others.
+				local top=output_y1
+				if not route and not corners and dir==WEST and exit_x>=source_left and (output_y2<spec[1].y or top>spec[spec.count].y) then
+					local above=output_y2<spec[1].y
+					local rank=above and i or spec.count-i+1
+					local column=source_left-rank-1
+					local outer_top=state.belt_input_targets and y1 or top
+					local outer_bottom=state.belt_input_targets and y2 or exit_y
+					local row=above and min(top,spec[1].y,outer_top)-rank or max(exit_y,spec[spec.count].y,outer_bottom)+rank
+					local far_column=max(exit_x+1,source_left,state.belt_input_targets and x2+1 or exit_x+1)+rank
+					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
+						{x=column,y=row},{x=far_column,y=row},{x=far_column,y=approach.y},approach},allowed)
+				end
+				-- Opposite-facing exits use nested, parallel corridors when the output band is outside the rows.
+				if not route and not corners and dir==EAST and (output_y2<spec[1].y or output_y1>spec[spec.count].y) then
+					-- Inputs may face back toward a station in front of the mine. Turn
+					-- beyond that input band instead of searching for each U-shaped lane.
+					local column=min(source_left,approach.x+1)-(exit_y<spec[1].y and i or spec.count-i+1)
+					if approach.x>=column then
+						route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
+							{x=column,y=approach.y},approach},allowed)
+					end
+				end
+				-- Perpendicular ports in front of the mine use a direct bend or nested U turns.
+				-- The output band can cut through the source rows; validate each corridor before
+				-- falling back to search, including earlier lanes and the balancer footprint.
+				if not route and not corners and approach.x<source_left and output_y1==output_y2 and (dir==NORTH or dir==SOUTH) then
+					if (start.y-approach.y)*delta.y<=0 then
+						route=straight_segments({{x=start.x-1,y=start.y},{x=approach.x,y=start.y},approach},allowed)
+					else
+						local rank=dir==NORTH and i-1 or spec.count-i
+						local column=source_left-perpendicular_backwards+rank
+						local row=approach.y-delta.y*rank
+						if approach.x<column then
+							route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
+								{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+						end
+					end
+				end
+				-- A perpendicular outlet needs nested bends; the nearest lane must leave room for the outer lanes.
+				if not route and not corners and exit_x>=source_left and
+					((dir==SOUTH and exit_y-spec.count>spec[spec.count].y)
+					or (dir==NORTH and exit_y+spec.count<spec[1].y)) then
+					local rank=dir==SOUTH and spec.count-i+1 or i
+					local column=source_left-rank
+					local row=dir==SOUTH and exit_y-i or exit_y+spec.count-i+1
+					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
+						{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+				end
+				if outer_corridor then
+					-- Inward-facing ports need nested bends beyond the entire mine and station.
+					local rank=dir==NORTH and spec.count-i+1 or i
+					local column=source_left-rank
+					local row=dir==NORTH and y2+rank or y1-rank
+					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
+						{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+				end
 			end
-			-- A perpendicular outlet needs nested bends; the nearest lane must leave room for the outer lanes.
-			if not route and not corners and exit_x>=source_left and
-				((dir==SOUTH and exit_y-spec.count>spec[spec.count].y)
-				or (dir==NORTH and exit_y+spec.count<spec[1].y)) then
-				local rank=dir==SOUTH and spec.count-i+1 or i
-				local column=source_left-rank
-				local row=dir==SOUTH and exit_y-i or exit_y+spec.count-i+1
-				route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-					{x=column,y=row},{x=approach.x,y=row},approach},allowed)
-			end
-			if outer_corridor then
-				-- Inward-facing ports need nested bends beyond the entire mine and station.
-				local rank=dir==NORTH and spec.count-i+1 or i
-				local column=source_left-rank
-				local row=dir==NORTH and y2+rank or y1-rank
-				route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-					{x=column,y=row},{x=approach.x,y=row},approach},allowed)
-			end
+			routing=true
+			local progress=context.sliced and bundle or nil
 			if edge_priority=="single-shift" then
 				local gather_y
 				if not state.belt_input_targets and spec.count>1 then
@@ -959,28 +1008,35 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 				route=mine_outlet_path(start,finish,dir,allowed,budget,min(source_left,finish.x)-spec.count,gather_y)
 			elseif edge_priority then
 				-- Prefer the vertical move while it can reach the outlet; widen only at obstructions.
-				route=edge_path(start,finish,allowed,key,budget)
+				route,pending=edge_path(start,finish,allowed,key,budget,progress)
 			elseif negotiate then
-				for _,node in ipairs(lane_routes[i] or {}) do
+				for _,node in ipairs(not bundle.search and lane_routes[i] or {}) do
 					local k=key(node.x,node.y)
 					usage[k]=usage[k]-1
 				end
 				-- Temporarily permit shared cells while replanning, then price congested corridors out of the bundle.
-				route=path({x=start.x,y=start.y},finish,dir,allowed,bounds,function(x,y)
+				route,pending=path({x=start.x,y=start.y},finish,dir,allowed,bounds,function(x,y)
 					local k=key(x,y)
 					return (history[k] or 0)+(usage[k] or 0)*(8+pass*4)
-				end,budget)
+				end,budget,progress)
 			elseif backward_budget then
 				-- East-facing inputs can be searched westward from the constrained port.
-				route=path(finish,start,EAST,function(x,y)
+				route,pending=path(finish,start,EAST,function(x,y)
 					return (x==start.x and y==start.y) or allowed(x,y)
-				end,bounds,nil,budget)
+				end,bounds,nil,budget,progress)
 				if route then
 					for j=1,floor(#route/2) do route[j],route[#route-j+1]=route[#route-j+1],route[j] end
 				end
 			elseif not outer_corridor then
-				route=route or path({x=start.x-1,y=start.y},approach,dir,allowed,bounds,nil,budget)
+				if not route then route,pending=path({x=start.x-1,y=start.y},approach,dir,allowed,bounds,nil,budget,progress) end
 			end
+			if pending then
+				bundle.pass,bundle.next_lane=pass,lane
+				bundle.result,bundle.completed,bundle.budget=result,completed,budget
+				bundle.lanes,bundle.usage,bundle.history=lane_routes,usage,history
+				return nil
+			end
+			bundle.search=nil
 			if not route then
 				return false,{"mpp.msg_obstacle_route_failed"},{routes=result,completed=completed,failed_lane=i,reason="route"}
 			end
@@ -1004,7 +1060,14 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					thing="belt",grid_x=node.x,grid_y=node.y,direction=direction}
 			end
 			completed[i]=true
+			if context.sliced and lane<#order then
+				bundle.pass,bundle.next_lane=pass,lane+1
+				bundle.result,bundle.completed,bundle.budget=result,completed,budget
+				bundle.lanes,bundle.usage,bundle.history=lane_routes,usage,history
+				return nil
+			end
 		end
+		bundle.next_lane=nil
 		local conflicts=false
 		for k,count in pairs(usage) do
 			if count>1 then
@@ -1019,61 +1082,52 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 	return false,{"mpp.msg_obstacle_route_failed"},{routes={},failed_lane=1,reason="route"}
 end
 
-local function plan_routes(state,request_budget)
-	-- Share only immutable cells within this synchronous call; lane reservations remain local to each attempt.
-	local context={budget=request_budget or {remaining=131072}}
+local function plan_routes(state,request_budget,context)
+	context=context or {budget=request_budget}
+	local attempts=context.attempts
 	local local_outlets=state.belt_specification[1] and state.belt_specification[1].local_outlet
-	if local_outlets and state.belt_direction~=EAST then
-		local ok,routes=route_bundle(state,false,false,false,nil,context,"single-shift")
-		if ok then return true,routes end
-	end
-	if not local_outlets and state.belt_direction==WEST and not state.belt_input_targets then
-		local compact, routes=route_bundle(state,false,false,false,nil,context,true)
-		if compact then return true,routes end
-	end
-	local ok, result, diagnostic = route_bundle(state, false, nil, nil, nil, context)
-	if ok then return ok, result end
-	-- A greedy lane can close a corridor needed by the next lane; try the opposite order before failing.
-	if state.belt_specification.count>1 and diagnostic.reason~="overlap" then
-		local reversed, routes, other = route_bundle(state, true, nil, nil, nil, context)
-		if reversed then return true, routes end
-		if #other.routes>#diagnostic.routes then diagnostic=other end
-	end
-	if local_outlets and state.belt_direction==WEST and not state.belt_input_targets then
-		-- Only wind along the contour if the straighter bundle attempts failed.
-		local compact,routes=route_bundle(state,false,false,false,nil,context,true)
-		if compact then return true,routes end
-	end
-	if state.belt_direction==WEST and state.belt_input_targets then
-		local anchor=state.belt_input_targets[1].y
-		for offset=0,32 do
-			local band=anchor+(offset%2==1 and -math.ceil(offset/2) or offset/2)
-			local bundled,routes=route_bundle(state,false,false,false,nil,context,false,band)
-			if bundled then return true,routes end
+	if not attempts then
+		attempts={}
+		local function add(options) attempts[#attempts+1]=options end
+		if local_outlets and state.belt_direction~=EAST then add{edge="single-shift"} end
+		if not local_outlets and state.belt_direction==WEST and not state.belt_input_targets then add{edge=true} end
+		add{primary=true}
+		if state.belt_specification.count>1 then add{reverse=true} end
+		if local_outlets and state.belt_direction==WEST and not state.belt_input_targets then add{edge=true} end
+		if state.belt_direction==WEST and state.belt_input_targets then
+			local anchor=state.belt_input_targets[1].y
+			for offset=0,32 do add{band=anchor+(offset%2==1 and -math.ceil(offset/2) or offset/2)} end
 		end
-	end
-	if state.belt_direction==NORTH or state.belt_direction==SOUTH then
-		local wrapped, routes = route_bundle(state, false, false, true, nil, context)
-		if wrapped then return true, routes end
-	end
-	if state.interchangeable_belt_inputs and state.belt_direction==EAST then
-		-- Try bounded input reassignment before the larger congestion-negotiation search.
-		local targets=state.belt_input_targets
-		local alternate={}
-		for k,v in pairs(state) do alternate[k]=v end
-		alternate.belt_input_targets={}
-		local budget={remaining=65536}
-		-- A bundle split around the mine may need a cyclic input assignment.
-		for offset=1,min(#targets-1,8) do
-			for i=1,#targets do alternate.belt_input_targets[i]=targets[(i+offset-1)%#targets+1] end
-			local ok, result = route_bundle(alternate, false, false, false, budget, context)
-			if ok then return true, result end
-			if budget.remaining<=0 then break end
+		if state.belt_direction==NORTH or state.belt_direction==SOUTH then add{outer=true} end
+		if state.interchangeable_belt_inputs and state.belt_direction==EAST then
+			context.backward={remaining=65536}
+			for offset=1,min(#state.belt_input_targets-1,8) do add{offset=offset} end
 		end
+		add{negotiate=true}
+		context.attempts=attempts
 	end
-	local rerouted, routes = route_bundle(state, false, true, nil, nil, context)
-	if rerouted then return true, routes end
-	if not state.preview_only then return false, result end
+	for index=context.next_attempt or 1,#attempts do
+		local a=attempts[index]
+		if not (a.reverse and context.diagnostic.reason=="overlap" or a.offset and context.backward.remaining<=0) then
+			local candidate=state
+			if a.offset then
+				candidate={};for k,v in pairs(state) do candidate[k]=v end
+				local targets=state.belt_input_targets
+				candidate.belt_input_targets={}
+				for i=1,#targets do candidate.belt_input_targets[i]=targets[(i+a.offset-1)%#targets+1] end
+			end
+			local ok,result,details=route_bundle(candidate,a.reverse,a.negotiate,a.outer,a.offset and context.backward,context,a.edge,a.band)
+			if ok==nil then return nil end
+			context.bundle=nil
+			if ok then return true,result end
+			if a.primary then context.reason,context.diagnostic=result,details
+			elseif a.reverse and #details.routes>#context.diagnostic.routes then context.diagnostic=details end
+		end
+		context.next_attempt=index+1
+		if context.sliced then return nil end
+	end
+	local result,diagnostic=context.reason,context.diagnostic
+	if not state.preview_only then return false,result end
 	local spec, dir = state.belt_specification, state.belt_direction
 	local delta=util.direction_coord[dir]
 	diagnostic.issues={}
@@ -1145,15 +1199,111 @@ function belt_planner.plan(state)
 	return planner.plan(state,route)
 end
 
-function belt_planner.layout(state)
-	-- Direct output clicks after Apply have no draft. Preserve their native
-	-- Shift/Ctrl+Shift mode and validate the full route before marking obstacles.
-	if state._native_build_mode then state.preview_only=true;state._preview_specs={} end
-	local ok, specs=belt_planner.plan(state)
-	if not ok then state.player.print(specs); return false end
+-- Each phase owns plain data so saving or joining during a route preserves
+-- both lane reservations and the shared search budget.
+function belt_planner.start_plan(state)
+	local mask={rows={},x1=math.huge,y1=math.huge,x2=-math.huge,y2=-math.huge}
+	return {state=state,mask=mask,ignored={},index=1,phase="mine",budget={remaining=131072}}
+end
+
+function belt_planner.step_plan(job)
+	local state=job.state
+	local planner=state.output_station_choice and train_station or state.output_balance_choice and output_balancer
+	if job.phase=="mine" then
+		if not state._mine_mask and not placement.index_mine(state,job) then return end
+		state._mine_mask=state._mine_mask or job.mask
+		local source={}
+		for k,v in pairs(state) do source[k]=v end
+		source.planned={}
+		source._route_chunks={};source._route_ignored=job.ignored
+		state._route_ignored=job.ignored
+		job.source=source;job.phase="fold";return
+	end
+	local source=job.source
+	if job.phase=="fold" then
+		local count=source.belt_specification.count
+		local limit=state.output_station_choice and train_station.core_input_limit(count,state,state.belt_choice)
+			or output_balancer.core_input_limit(state.output_belt_count_choice or output_balancer.default_count)
+		if planner and count>limit and count<=output_balancer.max_inputs then
+			local splitter=output_balancer.equipment(state.belt_choice)
+			if splitter then
+				local connection,joins=placement.fold_outlets(source,limit,splitter)
+				if not connection then
+					local err={"mpp.output_balance_blocked"}
+					return false,err,{routes={},issues={{position=joins,reason=err}}}
+				end
+				job.source,job.joins=connection,joins
+			end
+		end
+		job.phase="prepare";return
+	end
+	if job.phase=="prepare" then
+		if planner then
+			job.preparation=job.preparation or {}
+			local stage,err,diag=planner.prepare(source,job.preparation)
+			if stage==nil then return end
+			if not stage then return false,err,diag end
+			job.preparation=nil
+			stage.turn={};job.stage=stage
+		end
+		job.context={budget=job.budget,sliced=true};job.phase="route";return
+	end
+	if job.phase=="route" then
+		local connection=job.stage and job.stage.connection or source
+		local ok,routes,diag=plan_routes(connection,job.budget,job.context)
+		if ok==nil then return end
+		if not ok and planner==train_station and not job.first_failure and #connection.belt_input_targets>1 then
+			job.first_failure={reason=routes,details=diag}
+			local inputs=connection.belt_input_targets
+			for i=1,floor(#inputs/2) do inputs[i],inputs[#inputs-i+1]=inputs[#inputs-i+1],inputs[i] end
+			job.context={budget=job.budget,sliced=true};return
+		end
+		if not ok and job.first_failure then
+			local first=job.first_failure
+			if #(first.details and first.details.routes or {})>=#(diag and diag.routes or {}) then diag=first.details end
+			routes=first.reason
+		end
+		job.ok,job.routes,job.diagnostic=ok,routes,diag
+		job.context=nil;job.phase="finish";return
+	end
+	local ok,routes,diag=job.ok,job.routes,job.diagnostic
+	if planner then ok,routes,diag=planner.finish(source,job.stage,ok,routes,diag) end
+	if ok==nil then return end
+	if job.joins then
+		local parts=ok and routes or diag.routes
+		for _,p in ipairs(job.joins) do parts[#parts+1]=p end
+	end
+	state.balanced_output_count=source.balanced_output_count
+	return ok,routes,diag
+end
+
+-- Queued direct outputs use the same resumable solver as previews. The
+-- synchronous entry point is retained for callers that already own the tick.
+function belt_planner.layout(state,incremental)
+	if not state._direct_build then
+		if state._native_build_mode then state.preview_only=true;state._preview_specs=state._preview_specs or {} end
+		local ok,specs
+		if incremental then
+			state._direct_route=state._direct_route or belt_planner.start_plan(state)
+			ok,specs=belt_planner.step_plan(state._direct_route)
+			if ok==nil then return end
+			state._direct_route=nil
+		else ok,specs=belt_planner.plan(state) end
+		if not ok then state.player.print(specs);return false end
+		state._direct_build={index=1,specs=specs}
+	end
+	local job=state._direct_build
+	local last=incremental and min(job.index+95,#job.specs) or #job.specs
+	if state._route_ignored then state._route_chunks={} end
 	local create=builder.create_entity_builder(state,{do_deconstruction=true})
-	for _, spec in ipairs(specs) do create(spec) end
-	belt_planner.place_landfill(state,specs)
+	for i=job.index,last do
+		local placed=create(job.specs[i])
+		if placed and not state.preview_only and state._route_ignored and placed.unit_number then state._route_ignored[placed.unit_number]=true end
+	end
+	job.index=last+1
+	if last<#job.specs then return end
+	belt_planner.place_landfill(state,job.specs)
+	state._direct_build=nil
 	if state._native_build_mode then return forced_build.apply(state,state._native_build_mode) end
 	return true
 end

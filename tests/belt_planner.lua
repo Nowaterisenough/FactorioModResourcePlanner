@@ -182,7 +182,7 @@ local bundle=upvalue(upvalue(planner.plan,"plan_routes"),"route_bundle")
 -- Occupancy reuse must match independently transformed footprints for each
 -- rotation, tile alignment and asymmetric/off-grid shape.
 do
- local convert=upvalue(bundle,"grid_position")
+ local convert=upvalue(upvalue(bundle,"prepare_bundle"),"grid_position")
  prototypes.entity["offset-machine"]={tile_width=2,tile_height=3,
   collision_box={left_top={x=-.7,y=-1.1},right_bottom={x=.9,y=1.4}},has_flag=function() return false end}
  prototypes.entity["free-machine"]={tile_width=2,tile_height=3,
@@ -213,7 +213,7 @@ do
   local context={}
   bundle(state,false,false,false,nil,context)
   assert(context.occupied_count==table_size(cells),"cached footprint changed occupied cell count")
-  for _,cell in pairs(cells) do assert(context.key(cell[1],cell[2])<=context.occupied_count,"cached footprint moved an occupied cell") end
+  for _,cell in pairs(cells) do assert(context.cell_rows[cell[2]][cell[1]]<=context.occupied_count,"cached footprint moved an occupied cell") end
  end
  cases=cases+4
 end
