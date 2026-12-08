@@ -42,6 +42,23 @@ local function bend_rows(sources,targets)
  return rows,depth
 end
 
+-- Rows at an aligned module boundary can be deleted only when every port
+-- has an ordinary forward belt and no other footprint or reserved cell.
+local function straight_rows(specs,keepout,start,step,left,width,belt_name)
+ local rows={}
+ for _,p in ipairs(specs) do
+  for y=math.floor(p.y),math.ceil(p.y) do
+   if p.name==belt_name and p.direction==S and p.y==y and p.x>=left and p.x<left+width then
+    rows[y]=(rows[y] or 0)+1
+   else rows[y]=-math.huge end
+  end
+ end
+ for _,p in ipairs(keepout) do rows[p.y]=-math.huge end
+ local count=0
+ while rows[start+step*count]==width do count=count+1 end
+ return count
+end
+
 local geometry_cache,cache_order={},{}
 local function build(inputs,wagons,belt_name,per_wagon)
  local modules,sources,targets={},{},{}
@@ -98,12 +115,10 @@ local function build(inputs,wagons,belt_name,per_wagon)
    front=math.min(front,p.y+dy)
   end
  end
- connect(sources,targets,rows,output_y,0)
  for _,p in ipairs(ports) do
   for y=front+1,p.y do belt(p.x,y) end
   p.y=front
  end
- local stage={first=#specs+1,first_reserved=#keepout+1,outputs={}}
  do
   -- All local inputs are supplied by the global stage, not just stations
   -- with fewer input belts than wagons. A large station keeps multiple
@@ -137,7 +152,6 @@ local function build(inputs,wagons,belt_name,per_wagon)
     local x,y=rotated(p);inlets[i]={x=x,y=y}
     left=math.min(left,x);top=math.min(top,y)
    end
-   for _,p in ipairs(ports) do stage.outputs[#stage.outputs+1]={x=p.x,y=front} end
    ports={}
    for i,p in ipairs(inlets) do
     local x=left-inputs+i-1
@@ -153,18 +167,42 @@ local function build(inputs,wagons,belt_name,per_wagon)
    local tail=0
    for _,p in ipairs(prefix.specs) do tail=math.max(tail,p.y-prefix.output_y) end
    local bottom=front-d-tail-1
-   local dy=bottom-prefix.output_y
-   for _,p in ipairs(prefix.specs) do add(p.name,p.x+dx,p.y+dy,p.direction,p) end
+   local end_row=prefix.output_y
+   local aligned=d==0 and tail==0
+   if aligned then
+    -- The two banks have the same port columns. Mate the last active row
+    -- of the global balancer directly to the first active wagon row.
+    local width=#ports
+    local old_front=front
+    local local_rows=straight_rows(specs,keepout,front+1,1,dx,width,belt_name)
+    local global_rows=straight_rows(prefix.specs,prefix.keepout,end_row,-1,0,width,belt_name)
+    -- Preserve at least one input/output entity on a pass-through template.
+    for _,port in ipairs(prefix.inputs) do global_rows=math.min(global_rows,end_row-port.y-1) end
+    end_row=end_row-math.max(0,global_rows)
+    front=front+local_rows
+    if local_rows>0 then
+     local kept={}
+     for _,piece in ipairs(specs) do if piece.y<=old_front or piece.y>front then kept[#kept+1]=piece end end
+     specs=kept
+    end
+    bottom=front
+   end
+   local dy=bottom-end_row
+   for _,p in ipairs(prefix.specs) do if p.y<=end_row or not aligned then add(p.name,p.x+dx,p.y+dy,p.direction,p) end end
    for _,p in ipairs(prefix.keepout) do keepout[#keepout+1]={x=p.x+dx,y=p.y+dy} end
-   for i,x in ipairs(xs) do for y=bottom+1,bottom+tail do belt(x,y) end end
-   for _,x in ipairs(xs) do stage.outputs[#stage.outputs+1]={x=x,y=bottom+tail} end
-   stage.last=#specs
-   connect(xs,xt,levels,bottom+tail,front)
+   for _,x in ipairs(xs) do
+    for y=bottom+1,bottom+tail do belt(x,y) end
+   end
+   if not aligned then connect(xs,xt,levels,bottom+tail,front) end
    ports={}
    for _,p in ipairs(prefix.inputs) do ports[#ports+1]={x=p.x+dx,y=p.y+dy} end
   end
  end
- stage.last=stage.last or #specs
+ -- The global and wagon balancers are one movable assembly. Extra distance
+ -- belongs after the six outputs of each wagon, before its fixed loading fan.
+ local stage={first=1,last=#specs,first_reserved=1,outputs={}}
+ for _,x in ipairs(sources) do stage.outputs[#stage.outputs+1]={x=x,y=output_y} end
+ connect(sources,targets,rows,output_y,0)
  return {specs=specs,keepout=keepout,inputs=ports,stage=stage,output_y=0,channels_per_wagon=per_wagon,shared=true,
   source_label=inputs.."_"..(wagons*per_wagon).." global + "..wagons.." x 6-output modules"}
 end

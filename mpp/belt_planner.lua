@@ -11,7 +11,7 @@ local belt_load = require("mpp.belt_load")
 local forced_build = require("mpp.forced_build")
 local belt_planner = {}
 local blueprint_name = "mpp-blueprint-belt-planner"
-local station_cursor_version = 8
+local station_cursor_version = 9
 local fluid_output = require("oil.output")
 local search_directions={WEST,NORTH,SOUTH,EAST}
 

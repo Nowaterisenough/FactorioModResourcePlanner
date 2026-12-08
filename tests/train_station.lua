@@ -59,6 +59,25 @@ for _,port in ipairs(iron_station.inputs) do
 	end
 	assert(connected,"iron station input has a spare belt before the first splitter")
 end
+-- A four-wagon bank with 32 aligned channels can mate splitter to splitter.
+local wide=assert(station.geometry(32,{},"express-transport-belt"))
+local splitters={}
+for _,p in ipairs(wide.specs) do
+ if p.name=="express-splitter" and p.direction==defines.direction.south then
+  local row=splitters[p.y] or {};splitters[p.y]=row
+  row[p.x-.5],row[p.x+.5]=true,true
+ end
+end
+local seam=false
+for y,row in pairs(splitters) do
+ local adjacent=splitters[y+1]
+ if table_size(row)==32 and adjacent then
+  seam=true;for x in pairs(row) do if not adjacent[x] then seam=false;break end end
+  if seam then break end
+ end
+end
+assert(seam,"straight spacer between aligned splitter banks")
+assert(#wide.stage_outputs==24,"extra station length must be carried by the six outputs of each wagon")
 local cases,arms=0,0
 for heads=1,8 do for wagons=1,16 do for _,side in ipairs{"single","double"} do
 	local choices={output_locomotive_count_choice=heads,output_wagon_count_choice=wagons,output_loading_side_choice=side}
@@ -242,6 +261,31 @@ local function check_poles(entities, name, quality, expected)
 	end
 	assert(count == expected, "unexpected station pole count")
 end
+-- Move the station along its delivery axis while retaining the same mine
+-- corner. Both the global and the wagon splitters must stay at that corner.
+for _,dir in ipairs{0,4,8,12} do for _,mirror in ipairs{false,true} do
+ local delta=util.direction_coord[dir]
+ local function extension(distance)
+  local state={belt_specification={count=32},belt_choice="express-transport-belt",direction_choice="west",
+   coords={gx=1,gy=1,tw=200,th=200},belt_direction=dir,
+   belt_target={position={x=delta.x*distance+1,y=delta.y*distance+1},direction=dir,mirror=mirror}}
+  local ok,pieces=station.plan(state,function(connection)
+   local incoming={}
+   for _,p in ipairs(connection.belt_input_targets) do for i=distance+3,0,-1 do
+    incoming[#incoming+1]={name=state.belt_choice,direction=dir,grid_x=p.x-delta.x*i,grid_y=p.y-delta.y*i}
+   end end
+   return true,incoming
+  end)
+  assert(ok)
+  local fixed={}
+  for _,p in ipairs(pieces) do if p.name=="express-splitter" then fixed[key(p.grid_x,p.grid_y)]=p.direction end end
+  return fixed,#pieces
+ end
+ local near,n=extension(8);local far,m=extension(40)
+ assert(table_size(near)>0 and table_size(near)==table_size(far))
+ for k,facing in pairs(near) do assert(far[k]==facing,"moving the station dragged a balancing stage away from the mine") end
+ assert(m-n==32*24,"extra belts were placed upstream of the wagon balancers")
+end end
 check_poles(routes, "small-electric-pole", "rare", 10)
 for _, choice in ipairs{"small-electric-pole", "none", "zero_gap"} do
 	state.pole_choice = choice
