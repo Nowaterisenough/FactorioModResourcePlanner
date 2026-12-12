@@ -290,8 +290,9 @@ function station.prepare(state,progress)
 	local direction,mirror=state.belt_target.direction,state.belt_target.mirror==true
 	local c=state.coords
 	local origin=util.revert_world(c.gx,c.gy,state.direction_choice,0,0,c.tw,c.th)
-	local function grid(x,y)
-		return util.coord_convert[state.direction_choice](x-math.floor(origin[1])-.5,y-math.floor(origin[2])-.5,0,0)
+	local belt_x,belt_y=math.floor(origin[1])+.5,math.floor(origin[2])+.5
+	local function grid(x,y,rail)
+		return util.coord_convert[state.direction_choice](x-(rail and origin[1] or belt_x),y-(rail and origin[2] or belt_y),0,0)
 	end
 	local function world_direction(dir) return util.clamped_rotation(-defines.direction[state.direction_choice]-E,dir) end
 	local entities,issues,stage_issues,moving={},{},{},{}
@@ -305,7 +306,7 @@ function station.prepare(state,progress)
 	for i=first,last do
 		local piece=layout.specs[i]
 		local p=station.transform_piece(piece,direction,mirror)
-		local x,y=grid(anchor.x+p.x,anchor.y+p.y)
+		local x,y=grid(anchor.x+p.x,anchor.y+p.y,p.station_rail)
 		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(p.direction),
 			type=p.type,orientation=p.orientation,thing=p.thing,input_priority=p.input_priority,
 			output_priority=p.output_priority,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail}

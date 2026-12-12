@@ -268,11 +268,13 @@ local function check_poles(entities, name, quality, expected)
 end
 -- Move the station along its delivery axis while retaining the same mine
 -- corner. Both the global and the wagon splitters must stay at that corner.
+for _,wagons in ipairs{2,4} do
+local origin=wagons==2 and .5 or 1
 for _,dir in ipairs{0,4,8,12} do for _,mirror in ipairs{false,true} do
  local delta=util.direction_coord[dir]
  local function extension(distance)
   local state={belt_specification={count=8},belt_choice="express-transport-belt",direction_choice="west",
-   coords={gx=1,gy=1,tw=200,th=200},belt_direction=dir,
+   output_wagon_count_choice=wagons,coords={gx=origin,gy=origin,tw=200,th=200},belt_direction=dir,
    belt_target={position={x=delta.x*distance+1,y=delta.y*distance+1},direction=dir,mirror=mirror}}
   local ok,pieces=station.plan(state,function(connection)
    local incoming={}
@@ -283,14 +285,21 @@ for _,dir in ipairs{0,4,8,12} do for _,mirror in ipairs{false,true} do
   end)
   assert(ok)
   local fixed={}
-  for _,p in ipairs(pieces) do if p.name=="express-splitter" then fixed[key(p.grid_x,p.grid_y)]=p.direction end end
+  for _,piece in ipairs(pieces) do
+   if piece.name=="express-splitter" then fixed[key(piece.grid_x,piece.grid_y)]=piece.direction end
+   if piece.station_rail then
+    local position=util.revert_world(origin,origin,state.direction_choice,piece.grid_x,piece.grid_y,200,200)
+    assert(position[1]%2==1 and position[2]%2==1,"rail preview shifted off the cursor grid")
+   end
+  end
   return fixed,#pieces
  end
  local near,n=extension(8);local far,m=extension(40)
  assert(table_size(near)>0 and table_size(near)==table_size(far))
  for k,facing in pairs(near) do assert(far[k]==facing,"moving the station dragged a balancing stage away from the mine") end
- assert(m-n==32*24,"extra belts were placed upstream of the wagon balancers")
+ assert(m-n==32*6*wagons,"extra belts were placed upstream of the wagon balancers")
 end end
+end
 check_poles(routes, "small-electric-pole", "rare", 10)
 for _, choice in ipairs{"small-electric-pole", "none", "zero_gap"} do
 	state.pole_choice = choice
