@@ -8,7 +8,7 @@ local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local renderer=require("mpp.preview_renderer")
 local cache = {}
-local geometry_revision = 39 -- Includes the 864-tile Raynquist 32-to-32.
+local geometry_revision = 40
 
 local function equal(a,b)
 	if a==b then return true end

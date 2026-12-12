@@ -1104,7 +1104,11 @@ do
 		{name="train-stop",x=0,y=-2,direction=W,station_control=true},
 		{name="locomotive",x=3,y=0,direction=W,station_stock=true},
 	}}
-	station.geometry=function() return layout end
+	local geometry_calls={}
+	station.geometry=function(inputs)
+		geometry_calls[#geometry_calls+1]=inputs
+		return layout
+	end
 	local spec,data=fixture("west",3)
 	spec.station_choices={}
 	local stack=spec.player.cursor_stack
@@ -1122,6 +1126,7 @@ do
 			and offset and offset.x==0 and offset.y==0
 	end
 	assert(planner.give_blueprint({player=spec.player},spec) and snapped(),"station cursor starts without rail grid alignment")
+	assert(#geometry_calls==1 and geometry_calls[1]==spec.count,"station cursor recomputed or resized a matching layout")
 	for _,base in ipairs{N,E,S,W} do
 		data.belt_cursor_direction=base
 		planner.update_blueprint(spec.player,spec)
@@ -1148,6 +1153,13 @@ do
 	planner.update_blueprint(spec.player,spec)
 	assert(snapped(),"unchanged layout shortcut retains an already offset cursor")
 	planner.release_cursor(data,spec.player)
+	local wide=fixture("west",33)
+	wide.station_choices={output_wagon_count_choice=16}
+	wide.belt_choice="express-transport-belt"
+	geometry_calls={}
+	assert(planner.give_blueprint({player=wide.player},wide))
+	planner.update_blueprint(wide.player,wide)
+	assert(#geometry_calls==2 and geometry_calls[1]==32 and geometry_calls[2]==32,"station cursor changed input count after folding")
 	station.geometry=original_geometry
 	cases=cases+2
 end

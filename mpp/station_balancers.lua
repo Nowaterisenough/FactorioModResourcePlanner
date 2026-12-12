@@ -1,14 +1,17 @@
--- Globally balance incoming belts before the per-wagon six-output modules.
--- Equal delivery must hold for actual flow, including stopped or depleted rows.
 local balancer=require("mpp.output_balancer")
-local bank={}
+local bank={feeds_per_wagon=6}
 local E,S,W=defines.direction.east,defines.direction.south,defines.direction.west
 
 -- Every wagon receives the same number of equally supplied channels from
 -- one global balancer. Use enough channels to preserve all incoming capacity
 -- up to the six-belt loading capacity of each wagon.
 function bank.channels(inputs,wagons)
- return math.min(6,math.ceil(inputs/wagons))
+ return math.min(bank.feeds_per_wagon,math.ceil(inputs/wagons))
+end
+
+function bank.feed_position(index)
+ local wagon=math.floor(index/bank.feeds_per_wagon)
+ return 7*wagon+index%bank.feeds_per_wagon,wagon+1
 end
 
 -- Schedule only the bends that would intersect a neighbour's straight stem.
@@ -50,19 +53,23 @@ end
 
 local geometry_cache,cache_order={},{}
 local function build(inputs,wagons,belt_name,layout,prefix,sideways)
- local modules,sources,targets={},{},{}
- local cursor=0
- for i=1,wagons do
-  local left,right=math.huge,-math.huge
-  for _,p in ipairs(layout.specs) do left=math.min(left,math.floor(p.x));right=math.max(right,math.ceil(p.x)) end
-  for _,p in ipairs(layout.inputs) do left=math.min(left,p.x);right=math.max(right,p.x) end
-  local x=cursor-left
-  modules[i]={layout=layout,x=x}
-  for lane=0,5 do sources[#sources+1]=x+lane;targets[#targets+1]=7*(i-1)+lane end
-  cursor=cursor+math.max(7,right-left+1)
+ local sources,targets={},{}
+ local module_count=prefix and wagons or 1
+ local module_outputs=bank.feeds_per_wagon*(prefix and 1 or wagons)
+ local left,right=math.huge,-math.huge
+ for _,piece in ipairs(layout.specs) do left=math.min(left,math.floor(piece.x));right=math.max(right,math.ceil(piece.x)) end
+ for _,port in ipairs(layout.inputs) do left=math.min(left,port.x);right=math.max(right,port.x) end
+ local pitch=math.max(7,right-left+1)
+ for module=1,module_count do
+  local start=(module-1)*pitch-left
+  for lane=0,module_outputs-1 do
+   local index=#sources
+   sources[index+1]=start+lane
+   targets[index+1]=bank.feed_position(index)
+  end
  end
  local best,offset,best_distance=math.huge,0,math.huge
- for shift=-cursor,7*wagons do
+ for shift=-pitch*module_count,7*wagons do
   local moved,distance={},0
   for i,x in ipairs(sources) do moved[i]=x+shift;distance=distance+math.abs(moved[i]-targets[i]) end
   local _,depth=bend_rows(moved,targets)
@@ -92,13 +99,12 @@ local function build(inputs,wagons,belt_name,layout,prefix,sideways)
   end
  end
  local front=math.huge
- for g,m in ipairs(modules) do
-  local layout=m.layout
-  local dx,dy=m.x+offset,output_y-layout.output_y
+ for module=1,module_count do
+  local dx,dy=(module-1)*pitch-left+offset,output_y-layout.output_y
   for _,p in ipairs(layout.specs) do add(p.name,p.x+dx,p.y+dy,p.direction,p) end
   for _,p in ipairs(layout.keepout) do keepout[#keepout+1]={x=p.x+dx,y=p.y+dy} end
   for _,p in ipairs(layout.inputs) do
-   ports[#ports+1]={x=p.x+dx,y=p.y+dy,group=g}
+   ports[#ports+1]={x=p.x+dx,y=p.y+dy,group=module}
    front=math.min(front,p.y+dy)
   end
  end
@@ -181,14 +187,13 @@ local function build(inputs,wagons,belt_name,layout,prefix,sideways)
    for _,p in ipairs(prefix.inputs) do ports[#ports+1]={x=p.x+dx,y=p.y+dy} end
   end
  end
- -- The global and wagon balancers are one movable assembly. Extra distance
- -- belongs after the six outputs of each wagon, before its fixed loading fan.
  local stage={first=1,last=#specs,first_reserved=1,outputs={}}
  for _,x in ipairs(sources) do stage.outputs[#stage.outputs+1]={x=x,y=output_y} end
  connect(sources,targets,rows,output_y,0)
  local label=layout.source_label
  if prefix then label=prefix.source_label.." + "..wagons.." × "..label end
- return {specs=specs,keepout=keepout,inputs=ports,stage=stage,output_y=0,channels_per_wagon=#layout.inputs,shared=true,
+ local channels=not prefix and wagons>1 and bank.feeds_per_wagon or #layout.inputs
+ return {specs=specs,keepout=keepout,inputs=ports,stage=stage,output_y=0,channels_per_wagon=channels,shared=true,
   source_label=label}
 end
 
@@ -196,24 +201,24 @@ function bank.geometry(inputs,wagons,belt_name,weights)
  local key=belt_name..":"..inputs..":"..wagons
  local layout=geometry_cache[key]
  if not layout then
-  local err
-  if wagons==1 then
-   local module
-   module,err=balancer.geometry(inputs,6,belt_name)
-   if module then layout=build(inputs,wagons,belt_name,module) end
-  else
-   for channels=bank.channels(inputs,wagons),6 do
+  local direct,err=balancer.geometry(inputs,bank.feeds_per_wagon*wagons,belt_name)
+  if direct then
+   layout=build(inputs,wagons,belt_name,direct)
+  elseif wagons>1 then
+   local fallback_error
+   for channels=bank.channels(inputs,wagons),bank.feeds_per_wagon-1 do
     local outputs=wagons*channels
     local sideways=outputs<=8 and inputs<=8
     local geometry=sideways and balancer.geometry or balancer.entrance_geometry
     local prefix,reason=geometry(inputs,outputs,belt_name)
     if prefix then
      local module
-     module,reason=balancer.geometry(channels,6,belt_name)
+     module,reason=balancer.geometry(channels,bank.feeds_per_wagon,belt_name)
      if module then layout=build(inputs,wagons,belt_name,module,prefix,sideways);break end
     end
-    err=err or reason
+    fallback_error=fallback_error or reason
    end
+   err=fallback_error or err
   end
   if not layout then return nil,err end
   geometry_cache[key]=layout;cache_order[#cache_order+1]=key

@@ -11,7 +11,7 @@ local belt_load = require("mpp.belt_load")
 local forced_build = require("mpp.forced_build")
 local belt_planner = {}
 local blueprint_name = "mpp-blueprint-belt-planner"
-local station_cursor_version = 11
+local station_cursor_version = 12
 local fluid_output = require("oil.output")
 local search_directions={WEST,NORTH,SOUTH,EAST}
 
@@ -132,7 +132,12 @@ function belt_planner.flip_cursor(player, horizontal)
 	return true
 end
 
-function belt_planner.update_blueprint(player, spec)
+local function station_cursor_geometry(spec)
+	local inputs=train_station.core_inputs(spec.count,spec.station_choices,spec.belt_choice)
+	return train_station.geometry(inputs,spec.station_choices,spec.belt_choice)
+end
+
+function belt_planner.update_blueprint(player, spec, station_layout)
 	local stack = player.cursor_stack
 	if not stack or not stack.valid_for_read or stack.name ~= blueprint_name then return end
 	local entities = stack.get_blueprint_entities() or {}
@@ -150,8 +155,8 @@ function belt_planner.update_blueprint(player, spec)
 		return set_station_cursor(data,stack,{fluid_station=choices},direction,signature,label)
 	end
 	if spec.station_choices then
-		local inputs=min(spec.count,train_station.core_input_limit(spec.count,spec.station_choices,spec.belt_choice))
-		local layout,err=train_station.geometry(inputs,spec.station_choices,spec.belt_choice)
+		local layout,err=station_layout
+		if not layout then layout,err=station_cursor_geometry(spec) end
 		if not layout then
 			data.belt_cursor_station_layout=nil
 			data.belt_cursor_station_signature=nil
@@ -197,8 +202,9 @@ end
 
 function belt_planner.give_blueprint(state, spec)
 	local player = state.player
+	local layout,err
 	if spec.station_choices then
-		local layout,err=train_station.geometry(spec.count,spec.station_choices,spec.belt_choice)
+		layout,err=station_cursor_geometry(spec)
 		if not layout then return nil,err end
 	end
 	local stack = player.cursor_stack
@@ -211,7 +217,7 @@ function belt_planner.give_blueprint(state, spec)
 			or data.belt_planner_direction or NORTH
 	end
 	player.cursor_stack_temporary = true
-	return belt_planner.update_blueprint(player, spec)
+	return belt_planner.update_blueprint(player, spec, layout)
 end
 
 function belt_planner.take_cursor_target(player, event)
@@ -1180,30 +1186,35 @@ local function plan_routes(state,request_budget,context)
 	return false, result, diagnostic
 end
 
+local function balance_source(state)
+	local count=state.belt_specification.count
+	local inputs=state.output_station_choice and train_station.core_inputs(count,state,state.belt_choice)
+		or output_balancer.core_inputs(count,state.output_belt_count_choice or output_balancer.default_count,state.belt_choice)
+	if inputs==count then return state end
+	local splitter=output_balancer.equipment(state.belt_choice)
+	if not splitter then return state end
+	local source,joins=placement.fold_outlets(state,inputs,splitter)
+	if not source then
+		local err={"mpp.output_balance_blocked"}
+		return nil,err,{routes={},issues={{position=joins,reason=err}}}
+	end
+	return source,joins
+end
+
 function belt_planner.plan(state)
 	local budget={remaining=131072}
 	local function route(connection) return plan_routes(connection,budget) end
 	local planner=state.output_station_choice and train_station or state.output_balance_choice and output_balancer
 	if not planner then return plan_routes(state,budget) end
-	local count=state.belt_specification.count
-	local limit=state.output_station_choice and train_station.core_input_limit(count,state,state.belt_choice)
-		or output_balancer.core_input_limit(state.output_belt_count_choice or output_balancer.default_count)
-	if count>limit and count<=output_balancer.max_inputs then
-		local splitter=output_balancer.equipment(state.belt_choice)
-		if splitter then
-			local connection,joins=placement.fold_outlets(state,limit,splitter)
-			if not connection then
-				local reason={"mpp.output_balance_blocked"}
-				return false,reason,{routes={},issues={{position=joins,reason=reason}}}
-			end
-			local ok,result,diagnostic=planner.plan(connection,route)
-			local specs=ok and result or diagnostic.routes
-			for _,p in ipairs(joins) do specs[#specs+1]=p end
-			state.balanced_output_count=connection.balanced_output_count
-			return ok,result,diagnostic
-		end
+	local source,joins,details=balance_source(state)
+	if not source then return false,joins,details end
+	local ok,result,diagnostic=planner.plan(source,route)
+	if joins then
+		local specs=ok and result or diagnostic.routes
+		for _,piece in ipairs(joins) do specs[#specs+1]=piece end
+		state.balanced_output_count=source.balanced_output_count
 	end
-	return planner.plan(state,route)
+	return ok,result,diagnostic
 end
 
 -- Each phase owns plain data so saving or joining during a route preserves
@@ -1228,19 +1239,10 @@ function belt_planner.step_plan(job)
 	end
 	local source=job.source
 	if job.phase=="fold" then
-		local count=source.belt_specification.count
-		local limit=state.output_station_choice and train_station.core_input_limit(count,state,state.belt_choice)
-			or output_balancer.core_input_limit(state.output_belt_count_choice or output_balancer.default_count)
-		if planner and count>limit and count<=output_balancer.max_inputs then
-			local splitter=output_balancer.equipment(state.belt_choice)
-			if splitter then
-				local connection,joins=placement.fold_outlets(source,limit,splitter)
-				if not connection then
-					local err={"mpp.output_balance_blocked"}
-					return false,err,{routes={},issues={{position=joins,reason=err}}}
-				end
-				job.source,job.joins=connection,joins
-			end
+		if planner then
+			local connection,joins,details=balance_source(source)
+			if not connection then return false,joins,details end
+			job.source,job.joins=connection,joins
 		end
 		job.phase="prepare";return
 	end

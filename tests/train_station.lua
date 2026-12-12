@@ -174,6 +174,33 @@ end
 assert(crossings==24,"default blue station does not have 24 independent rail crossings")
 -- Module size, saturation, and source assignment are separate contracts.
 local bank=require("mpp.station_balancers")
+local balancer=require("mpp.output_balancer")
+local direct_count=0
+for _,belt_name in ipairs{"transport-belt","fast-transport-belt","express-transport-belt","turbo-transport-belt"} do
+ for inputs,variants in pairs(require("mpp.balancer_matrix")) do
+  for outputs in pairs(variants) do
+   for _,side in ipairs{"single","double"} do
+    local choices={output_loading_side_choice=side,output_wagon_count_choice=1}
+    local per_wagon=station.output_count(choices,belt_name)
+    choices.output_wagon_count_choice=outputs/per_wagon
+    local direct=balancer.geometry(inputs,outputs,belt_name)
+    if direct and station.valid_choices(choices) then
+     local layout=assert(station.geometry(inputs,choices,belt_name))
+     assert(layout.reference==direct.source_label,"station used a cascade instead of "..direct.source_label)
+     assert(#layout.inputs==inputs and #layout.loading_inputs==outputs and #layout.stage_outputs==outputs)
+     if per_wagon==6 then
+      assert(layout.stage.last==#direct.specs,"extra balancing stage before the wagon feeds")
+      for _,group in ipairs(layout.groups) do assert(group.load==inputs/choices.output_wagon_count_choice) end
+      if choices.output_wagon_count_choice>1 then direct_count=direct_count+1 end
+     end
+    end
+   end
+  end
+ end
+end
+assert(direct_count>0,"no multi-wagon direct layout was checked")
+local modular=assert(station.geometry(5,{output_wagon_count_choice=2},"express-transport-belt"))
+assert(modular.reference:find(" + ",1,true),"missing direct station lost its modular fallback")
 for _,w in ipairs{1,2,4,8,16} do for _,n in ipairs{1,2,3,4,5,6,7,8,9,10,12,16,24,30,34,48,64,96,128} do
  local layout,err=station.geometry(n,{output_wagon_count_choice=w},"express-transport-belt")
  if layout then

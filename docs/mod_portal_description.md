@@ -28,7 +28,7 @@ Plan mining patches and oil outposts in one interface. Select resources, inspect
 - See planning progress, failures and capacity warnings above Apply. Changing output count updates the cursor immediately, and repeated clicks at the same valid output target do not restart planning.
 - Generate a complete **loading station** from the Output section: choose 1 to 8 locomotives, 1 to 16 cargo wagons and one-sided or two-sided loading. Defaults to **2 locomotives, 4 wagons and both sides**; balanced output count follows the wagon configuration.
 - Include rails, a train stop, signals, buffer chests, inserters and poles in the station preview. Train counts set the layout dimensions without adding rolling-stock ghosts. **R / Shift+R** rotate and **H / V** mirror it. The belt module sits close to the wagons, with locomotives extending beyond the loading area.
-- Use fixed, exact-count blueprints for the 1-to-8 input/output balancer matrix, preserving lane structure, underground connections, splitter priorities and filters. Two incoming belts and eight outputs use the original 2-to-8 template.
+- Match the belts leaving the mine to the requested outputs or total station feeds. A single compatible blueprint takes priority and preserves lane structure, underground connections, splitter priorities and filters. Eight belts feeding two wagons on both sides with express belts use the 8→12 blueprint directly.
 - Red and blue belts support all 64 matrix combinations; yellow supports 60. Yellow 5-to-8, 6-to-5, 7-to-5 and 8-to-7 require a higher belt tier. Larger stations retain their extended output layouts.
 - Moving or rotating outputs reuses unchanged mining geometry and rebuilds only their connections. Changes to equipment, resources, research or nearby obstacles trigger full planning; Apply still revalidates the layout.
 - Preview rendering reuses connection shapes, collision bounds and positions to reduce temporary allocations and pauses.
@@ -81,7 +81,7 @@ Belt balancer layouts use **Raynquist's** designs from [Dogmai's balancer collec
 - 应用按钮上方直接显示规划进度、失败原因和容量提示；修改出口路数会立即更新光标，在同一有效位置重复点击不再重启规划。
 - 在独立的输出区域启用 **生成装货站**，可设置 1 至 8 个车头、1 至 16 节货厢及单边或双边装货。默认 **2 车头、4 货厢、双边装货**，均分路数随编组自动计算。
 - 装货站预览包含铁路、车站、信号灯、缓存箱、机械臂和电杆，编组数量仅用于计算布局尺寸，不生成列车虚影；**R / Shift+R** 旋转，**H / V** 镜像。输送模块靠近货厢，允许车头伸出装货区。
-- 1 至 8 路输入、1 至 8 路输出使用固定矩阵中的同规格蓝图，保留双车道结构、地下带连接、分流器优先级和过滤设置；两条来带接八路输出时直接使用原始 2 进 8 出模板。
+- 按矿区实际出带数和目标输出路数（装货站按全站进料总路数）优先匹配一张均分图，保留双车道结构、地下带连接、分流器优先级和过滤设置。例如 8 条蓝带供两节货厢双边装货，直接用 8→12。
 - 红带、蓝带支持全部 64 种矩阵组合，黄带支持 60 种；黄带的 5 进 8 出、6 进 5 出、7 进 5 出、8 进 7 出需要升级传送带。较大装货站继续使用扩展输出布局。
 - 移动或旋转出口时复用未变化的矿区布局，只重算出口连接；设备、资源、研究或附近障碍改变时完整重算，应用前仍重新校验。
 - 预览绘制复用连接形状、碰撞边界和位置对象，减少临时内存分配与停顿。

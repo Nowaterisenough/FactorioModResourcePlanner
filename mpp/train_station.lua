@@ -28,12 +28,12 @@ function station.through_loading(choices,belt_name)
 end
 
 function station.output_count(choices,belt_name)
-	return (choices.output_wagon_count_choice or 4)*(station.through_loading(choices,belt_name) and 6
+	return (choices.output_wagon_count_choice or 4)*(station.through_loading(choices,belt_name) and bank.feeds_per_wagon
 		or choices.output_loading_side_choice=="single" and 1 or 2)
 end
 
-function station.core_input_limit()
-	return balancer.core_input_limit()
+function station.core_inputs(inputs,choices,belt_name)
+	return balancer.core_inputs(inputs,station.output_count(choices,belt_name),belt_name)
 end
 
 station.output_choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice", "output_rear_count_choice",
@@ -161,8 +161,8 @@ function station.geometry(inputs,choices,belt_name,weights)
 		-- tunnel spans both chest rows and the rail; both endpoints are picked
 		-- by the loading arms, so no second belt bundle crosses the station.
 		for i=0,outputs-1 do
-			local wagon=math.floor(i/6)+1
-			local tx=bx+(wagon-1)*7+i%6
+			local offset,wagon=bank.feed_position(i)
+			local tx=bx+offset
 			add(underground,tx,-4.5,S,{type="input"})
 			add(underground,tx,4.5,S,{type="output"})
 			loading_inputs[#loading_inputs+1]={x=tx,y=-4.5,wagon=wagon,side=-1}

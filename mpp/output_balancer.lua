@@ -9,10 +9,6 @@ balancer.default_count = 8
 balancer.max_count = 32
 balancer.max_inputs = 128
 
-function balancer.core_input_limit()
-	return balancer.max_count
-end
-
 function balancer.valid_count(value)
 	return type(value)=="number" and value==math.floor(value) and value>=1 and value<=balancer.max_count
 end
@@ -91,6 +87,12 @@ local function geometry(inputs, outputs, belt_name, preference)
 		source_label=entry.label,source=entry.source,tu=entry.tu,lane=entry.lane,reference_count=#entry.entities}
 	cache[cache_key] = result
 	return result
+end
+
+function balancer.core_inputs(inputs,outputs,belt_name)
+	if inputs<=balancer.max_count or inputs>balancer.max_inputs then return inputs end
+	if geometry(inputs,outputs,belt_name) then return inputs end
+	return balancer.max_count
 end
 
 -- Some reference blueprints start with a full row of ordinary input belts.

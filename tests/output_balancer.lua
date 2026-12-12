@@ -36,6 +36,22 @@ local N,E,S,W=defines.direction.north,defines.direction.east,defines.direction.s
 local cases=0
 local priority_cases=0
 local function key(x,y) return x..","..y end
+local function splitter_count(specs)
+	local count=0
+	for _,piece in ipairs(specs) do
+		if prototypes.entity[piece.name].type=="splitter" then count=count+1 end
+	end
+	return count
+end
+
+local function output_state(inputs,outputs,belt)
+	local sources={count=inputs}
+	for index=1,inputs do sources[index]={x_start=105,y=22+2*index,local_outlet=true} end
+	return {coords={gx=0,gy=0,tw=160,th=150},belt_specification=sources,
+		direction_choice="west",belt_direction=W,belt_x=-25,belt_y=37,belt_target={position={x=-26,y=36}},
+		belt_choice=belt,output_balance_choice=true,output_belt_count_choice=outputs}
+end
+
 local function verify(n,m,belt_name,preference)
 	belt_name=belt_name or "express-transport-belt"
 	local layout,err=balancer.geometry(n,m,belt_name,preference)
@@ -43,6 +59,10 @@ local function verify(n,m,belt_name,preference)
 	local source
 	for _,entry in ipairs(templates[n][m]) do if entry.label==layout.source_label then source=entry end end
 	assert(source and #source.entities==layout.reference_count and #layout.inputs==n)
+	assert(balancer.core_inputs(n,m,belt_name)==n,"available blueprint changed the number of input belts")
+	local stage=assert(balancer.prepare(output_state(n,m,belt_name)))
+	assert(#stage.connection.belt_input_targets==n and #stage.outputs==m,"direct balancer port count changed")
+	assert(splitter_count(stage.entities)==splitter_count(layout.specs),"extra splitters inserted before the exact blueprint")
 	assert(#layout.specs==#source.entities+(source.source=="single-splitter" and m or 0))
 	for i,e in ipairs(source.entities) do
 		local actual=layout.specs[i]
@@ -209,14 +229,29 @@ for _,dir in ipairs{N,E,S,W} do for _,blocked in ipairs{false,true} do
  end end
 end end
 
--- The mining planner propagates equipment and missing-reference errors before routing.
 local planner=require("mpp.belt_planner")
+for _,pair in ipairs{{3,8},{8,4},{9,4},{12,4},{16,8},{33,32,32}} do
+	local inputs,outputs,core_inputs=pair[1],pair[2],pair[3] or pair[1]
+	local belt="express-transport-belt"
+	local expected=splitter_count(assert(balancer.geometry(core_inputs,outputs,belt)).specs)+inputs-core_inputs
+	local synchronous=output_state(inputs,outputs,belt)
+	local ok,parts=planner.plan(synchronous)
+	assert(ok and synchronous.balanced_output_count==outputs and splitter_count(parts)==expected,
+		"synchronous plan added a balancing stage")
+	local sliced=output_state(inputs,outputs,belt)
+	local job=planner.start_plan(sliced)
+	for step=1,2000 do
+		ok,parts=planner.step_plan(job)
+		if ok~=nil then break end
+	end
+	assert(ok and #job.stage.connection.belt_input_targets==core_inputs)
+	assert(splitter_count(job.joins or {})==inputs-core_inputs,"unexpected mine outlet merges")
+	assert(sliced.balanced_output_count==outputs and splitter_count(parts)==expected,
+		"incremental plan added a balancing stage")
+end
+-- The mining planner propagates equipment and missing-reference errors before routing.
 for _,example in ipairs{{32,32,"mpp.output_balance_reference_equipment"},{21,11,"mpp.output_balance_missing"}} do
- local sources={count=example[1]}
- for i=1,sources.count do sources[i]={x_start=105,y=22+2*i,local_outlet=true} end
- local state={coords={gx=0,gy=0,tw=160,th=150},belt_specification=sources,
-  direction_choice="west",belt_direction=N,belt_x=-25,belt_y=-72,belt_target={position={x=-26,y=-73}},
-  belt_choice="fast-transport-belt",output_balance_choice=true,output_belt_count_choice=example[2]}
+ local state=output_state(example[1],example[2],"fast-transport-belt")
  local ok,err,diagnostic=planner.plan(state)
  assert(not ok and err[1]==example[3] and #diagnostic.routes==0)
 end
