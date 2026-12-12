@@ -257,22 +257,26 @@ end
 ---@return LuaEntity[] @Filtered entities
 ---@return table<string, string> @key:resource name; value:resource category
 ---@return {name: string, count: number}[] @resource counts table
-local function process_entities(entities, available_resource_categories, resource_filter)
-	local filtered, found_resources, counts = List(), {}, {}
+local function process_entities(entities, available_resource_categories, resource_filter, positions)
+	local filtered, found_resources, counts, eligible = List(), {}, {}, {}
 	local x1, y1 = math.huge, math.huge
 	local x2, y2 = -math.huge, -math.huge
 	local _, cached_resource_categories = enums.get_available_miners()
 	for _, entity in pairs(entities) do
 		local name = entity.name
-		local category = found_resources[name] or entity.prototype.resource_category
-
-		found_resources[name] = category
-		if available_resource_categories[category]
-			and (resource_filter and resource_filter(entity) or not resource_filter and cached_resource_categories[category] and enums.is_solid_resource(name)) then
+		if not found_resources[name] then
+			local category = entity.prototype.resource_category
+			found_resources[name] = category
+			eligible[name] = available_resource_categories[category]
+				and (resource_filter ~= nil or cached_resource_categories[category] and enums.is_solid_resource(name))
+		end
+		if eligible[name] and (not resource_filter or resource_filter(entity)) then
 			counts[name] = 1 + (counts[name] or 0)
-			filtered:push(entity)
+			local index = #filtered+1
+			filtered[index] = entity
 			local position = entity.position
 			local x, y = position.x, position.y
+			if positions then positions.x[index],positions.y[index]=x,y end
 			if x < x1 then x1 = x end
 			if y < y1 then y1 = y end
 			if x2 < x then x2 = x end
@@ -377,7 +381,12 @@ function algorithm.on_player_selected_area(event)
 	end
 
 	local layout_categories = get_miner_categories(player_data)
-	local coords, filtered, found_resources, resource_counts = process_entities(collected_resources, layout_categories, layout.resource_filter)
+	if state.preview_only and layout.restrictions.belt_planner_available and state.layout_choice~="blueprints"
+		and not state._force_build_mode and not state.lightning_rod_choice then
+		state._resource_positions={x={},y={}}
+	end
+	local coords, filtered, found_resources, resource_counts = process_entities(collected_resources, layout_categories,
+		layout.resource_filter, state._resource_positions)
 	state.coords = coords
 	coords.is_horizontal = direction == "east" or direction == "west"
 	coords.is_vertical = not coords.is_horizontal

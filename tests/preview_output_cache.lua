@@ -185,6 +185,22 @@ check(not data.preview.output_basis,"grid from a pre-upgrade task was cached wit
 data,state=fixture();state._preview_environment=nil;state._apply_after_preview=true
 cache.begin(state)
 check(not state._preview_environment,"Apply validation performed cache bookkeeping")
+
+data,state,ore=fixture()
+state._preview_environment=nil
+state._resource_positions={x={5},y={6}}
+local position_reads=0
+ore.position=nil
+setmetatable(ore,{__index=function(_,key)
+	if key=="position" then position_reads=position_reads+1;return {x=5,y=6} end
+end})
+cache.begin(state)
+check(position_reads==0 and not state._resource_positions,"grid setup reread the captured resource position")
+cache.capture(state);cache.complete(state,data.preview)
+check(position_reads==1 and data.preview.output_basis,"snapshot reuse bypassed completion checks")
+ore.position={x=5.5,y=6}
+check(not cache.resume(data),"a moved resource reused its initial position")
+
 data,state,ore=fixture()
 local reads,ore_position=0,ore.position
 ore.position=nil

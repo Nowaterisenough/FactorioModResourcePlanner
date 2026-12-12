@@ -236,13 +236,23 @@ end
 function preview.select(event,append)
 	local data=storage.players[event.player_index]
 	if data.preview and data.preview.applying then return false end
-	local selected,seen={},{}
+	local selected,seen,representatives={},{},{}
 	local function add(entities)
 		for _,entity in pairs(entities or {}) do
 			if entity.valid and entity.type=="resource" and entity.surface==event.surface then
+				local name=entity.name
+				local rows=seen[name]
+				if not rows then
+					rows={};seen[name]=rows
+					representatives[#representatives+1]=entity
+				end
 				local pos=entity.position
-				local key=entity.name..":"..pos.x..","..pos.y
-				if not seen[key] then selected[#selected+1]=entity; seen[key]=true end
+				local row=rows[pos.y]
+				if not row then row={};rows[pos.y]=row end
+				if not row[pos.x] then
+					selected[#selected+1]=entity
+					row[pos.x]=true
+				end
 			end
 		end
 	end
@@ -253,7 +263,7 @@ function preview.select(event,append)
 	-- Applied ghosts belong to the world. Reselecting only replaces the draft;
 	-- keep the last applied plan available for output editing and explicit Undo.
 	algorithm.clear_selection(data)
-	algorithm.select_resource_layout(data,selected)
+	algorithm.select_resource_layout(data,representatives)
 	data.preview={player_index=event.player_index,surface=event.surface,resources=selected,revision=0,renderings={}}
 	preview.request(data)
 	return true
@@ -312,9 +322,15 @@ function preview.tick()
 					goto next_player
 				end
 				draft.output_basis=nil;draft.resource_check=nil;draft.world_check=nil
-				local resources={}
-				for _,entity in pairs(draft.resources) do if entity.valid then resources[#resources+1]=entity end end
-				draft.resources=resources
+				local resources=draft.resources
+				local count=0
+				for index,entity in ipairs(resources) do
+					if entity.valid then
+						count=count+1
+						if count~=index then resources[count]=entity end
+					end
+				end
+				for index=#resources,count+1,-1 do resources[index]=nil end
 				local state,err
 				if #resources>0 and draft.surface.valid then
 					local ok
@@ -481,11 +497,11 @@ function preview.apply(data,mode)
 		render(data,draft);preview.update_gui(data);return false
 	end
 	input_mode.idle(data, player)
-	local resources={}
-	for _,entity in ipairs(draft.resources) do if entity.valid then resources[#resources+1]=entity end end
-	if #resources~=#draft.resources then preview.request(data); return false end
+	for _,entity in ipairs(draft.resources) do
+		if not entity.valid then preview.request(data);return false end
+	end
 	-- Recheck the entire route before any construction or deconstruction begins.
-	local state,err=algorithm.on_player_selected_area{player_index=draft.player_index,entities=resources,surface=draft.surface,
+	local state,err=algorithm.on_player_selected_area{player_index=draft.player_index,entities=draft.resources,surface=draft.surface,
 		preview_only=true,preview_revision=draft.revision,
 		force_build_mode=draft.error and mode or nil,
 		belt_target=data.choices.belt_planner_choice and draft.belt_target or nil}

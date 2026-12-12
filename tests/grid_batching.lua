@@ -38,6 +38,36 @@ for _,n in ipairs{0,1,1639,1640,1641,3279,1636,3275} do
 end
 print("Grid batching: resource and convolution boundaries passed")
 
+for _,legacy in ipairs{false,true} do
+	local state={resources={},coords={x1=0,y1=0,gx=0,gy=0,w=4,h=2},direction_choice="west",
+		performance_scaling=.0005,miner={size=3,area=5,area_sq=25,extent_negative=-1,extent_positive=3}}
+	for index=1,4 do state.resources[index]={valid=true,position={x=index-.5,y=.5},amount=index} end
+	state.resources[5]={valid=true,position={x=1.5,y=1.5},amount=10}
+	assert(run_batch(layout.initialize_grid,state)=="preprocess_grid")
+	assert(layout:process_grid(state)==true)
+	if legacy then
+		local pending={}
+		for _,tile in ipairs(state.convolution_cache) do pending[tile]=true end
+		state.convolution_cache=pending
+	end
+	assert(run_batch(layout.process_grid,state)=="process_grid_convolution")
+	local seen={}
+	for _,tile in ipairs(state.convolution_cache) do
+		assert(not seen[tile] and tile.convolve_outer>0,"duplicate or empty convolution target")
+		seen[tile]=true
+	end
+	assert(#state.convolution_cache==13,"missing overlapping convolution target")
+	assert(run_batch(layout.process_grid_convolution,state)=="done")
+	local outer,inner=0,0
+	for _,row in pairs(state.grid) do
+		for _,tile in pairs(row) do
+			outer=outer+tile.neighbors_outer
+			inner=inner+tile.neighbors_inner
+		end
+	end
+	assert(outer==125 and inner==45 and state.grid[-1][1].neighbors_amount==20,"partial grid changed drill coverage or yield")
+end
+
 -- A 13x13 mining area allows three rows of three 5x5 drills to share one ore tile.
 local capacity_rows=require("layouts.capacity_rows")
 for _,direction in ipairs{"north","south","east","west"} do

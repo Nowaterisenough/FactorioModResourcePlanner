@@ -90,6 +90,19 @@ table.remove(storage.tasks,1)
 preview.applied(build)
 assert(not data.preview and calls.destroyed==2,"completed construction left stale preview objects")
 
+do
+	local pending=fixture()
+	local first,last={valid=true},{valid=true}
+	local expired={valid=false}
+	local resources={expired,first,expired,last,expired}
+	pending.resources=resources
+	assert(not preview.apply(data) and not pending.applying and #storage.tasks==0,"depleted ore was sent to construction")
+	game.tick=pending.refresh_at
+	preview.tick()
+	assert(#resources==2 and resources[1]==first and resources[2]==last,"invalid ore left gaps or reordered the selection")
+	assert(pending.resources==resources and storage.tasks[1].resources==resources,"refresh copied the selection again")
+end
+
 -- A configuration reset discards the overlay after validation has queued the
 -- real build. Its error must neither crash nor invalidate a replacement draft.
 package.loaded["mpp.pole_connections"]={}

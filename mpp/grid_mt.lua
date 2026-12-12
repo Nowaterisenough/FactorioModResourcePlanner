@@ -60,8 +60,6 @@ local need_electricity = {
 ---@field neighbors_amount number How much resources a drill covers
 ---@field x integer
 ---@field y integer
----@field gx double actual coordinate in surface
----@field gy double actual coordinate in surface
 ---@field built_thing GridBuilding Is tile occupied by a building entity
 ---@field consumed boolean Is a miner consuming this tile
 ---@field avoid boolean? Should building on the tile be avoided
@@ -184,13 +182,12 @@ function grid_mt:convolve_separable_horizontal(ox, oy, extent, size, area, list,
 	local row = self[oy]
 	for x = nx_1, nx_2 do
 		local tile = row[x]
-		-- if tile == nil then goto continue_row end
+		if tile.convolve_outer==0 then list[#list+1]=tile end
 		tile.convolve_outer = tile.convolve_outer + 1
 		tile.convolve_amount = tile.convolve_amount + amount
 		if ox <= x and x <= nx then
 			tile.convolve_inner = tile.convolve_inner + 1
 		end
-		list[tile] = true
 	end
 end
 

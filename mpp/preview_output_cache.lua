@@ -64,12 +64,13 @@ end
 
 local function resources_match(snapshot,first,last)
 	-- Older development saves have per-resource records; rebuild their basis.
-	if not snapshot.entities then return false end
-	for i=first or 1,last or #snapshot.entities do
-		local entity=snapshot.entities[i]
-		if not entity.valid or entity.amount~=snapshot.amounts[i] then return false end
+	local entities,amounts,columns,rows=snapshot.entities,snapshot.amounts,snapshot.x,snapshot.y
+	if not entities then return false end
+	for i=first or 1,last or #entities do
+		local entity=entities[i]
+		if not entity.valid or entity.amount~=amounts[i] then return false end
 		local p=entity.position
-		if p.x~=snapshot.x[i] or p.y~=snapshot.y[i] then return false end
+		if p.x~=columns[i] or p.y~=rows[i] then return false end
 	end
 	return true
 end
@@ -80,7 +81,7 @@ local function trimmed(state,target,choices)
 		and target.direction==util.bp_direction[state.direction_choice][defines.direction.west]
 end
 
-local function environment(state,data)
+local function environment(state,data,positions)
 	local c=state.coords
 	local margin=state.miner.area+32
 	local area={{c.x1-margin,c.y1-margin},{c.x2+margin,c.y2+margin}}
@@ -88,11 +89,15 @@ local function environment(state,data)
 		local p=state.belt_target.position
 		area={{math.min(c.x1,p.x)-margin,math.min(c.y1,p.y)-margin},{math.max(c.x2,p.x)+margin,math.max(c.y2,p.y)+margin}}
 	end
-	local resources={entities=state.resources,amounts={},x={},y={}}
+	local resources=positions or {x={},y={}}
+	resources.entities,resources.amounts=state.resources,{}
 	for i,e in ipairs(state.resources) do
 		if not e.valid then return end
-		local p=e.position
-		resources.amounts[i],resources.x[i],resources.y[i]=e.amount,p.x,p.y
+		resources.amounts[i]=e.amount
+		if not positions then
+			local pos=e.position
+			resources.x[i],resources.y[i]=pos.x,pos.y
+		end
 	end
 	local choices=options(data.choices)
 	return {geometry_revision=geometry_revision,area=area,resources=resources,
@@ -100,13 +105,15 @@ local function environment(state,data)
 end
 
 function cache.begin(state)
+	local positions=state._resource_positions
+	state._resource_positions=nil
 	if state.lightning_rod_choice or not state.preview_only or state._force_build_mode or state._preview_environment or state._apply_environment
 		or state.layout_choice=="blueprints" or state.layout_choice=="oil" then return end
 	local data=storage.players[state.player.index]
 	if not data or not data.preview then return end
 	if state._apply_after_preview then
-		if not state._native_build_mode then state._apply_environment=environment(state,data) end
-	elseif not state._beacon_logistics then state._preview_environment=environment(state,data) end
+		if not state._native_build_mode then state._apply_environment=environment(state,data,positions) end
+	elseif not state._beacon_logistics then state._preview_environment=environment(state,data,positions) end
 end
 
 function cache.can_build(state,data)

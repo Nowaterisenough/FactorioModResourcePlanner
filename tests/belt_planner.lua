@@ -1042,10 +1042,11 @@ do
 	local saved_algorithm=algorithm
 	data.gui={}
 	local cleanups=0
+	local kinds
 	algorithm={
 		cleanup_last_state=function(d) cleanups=cleanups+1; d.last_state=nil end,
 		clear_selection=function(d) d.selection_collection={} end,
-		select_resource_layout=function() end,
+		select_resource_layout=function(_,representatives) kinds=representatives end,
 	}
 	local function resource(x)
 		return {valid=true,type="resource",name="iron-ore",surface=spec.surface,position={x=x,y=0.5}}
@@ -1076,10 +1077,24 @@ do
 	assert(data.input_mode=="select" and spec.player.cursor_stack.name=="resource-planner","reselection exits the selection tool")
 	event.entities={first,second}
 	assert(preview.select(event,true) and #data.preview.resources==2,"Shift selection fails to append or deduplicate resources")
+	assert(#kinds==1 and kinds[1]==second,"one resource type was classified more than once")
+	local copper=resource(.5);copper.name="copper-ore"
+	local negative=resource(-.25)
+	local fraction=resource(-.75)
+	local another_row=resource(-.25);another_row.position.y=-.5
+	local invalid=resource(3);invalid.valid=false
+	local distant=resource(4);distant.surface={}
+	local other=resource(5);other.type="container"
+	event.entities={resource(.5),copper,negative,fraction,another_row,invalid,distant,other}
+	assert(preview.select(event,true))
+	local selected=data.preview.resources
+	assert(#selected==6 and selected[1]==second and selected[2]==first and selected[3]==copper)
+	assert(selected[4]==negative and selected[5]==fraction and selected[6]==another_row,"fractional or negative coordinates were merged")
+	assert(#kinds==2 and kinds[1]==second and kinds[2]==copper,"mixed selection lost a resource type")
 	preview.cancel(data)
 	storage.tasks={}
 	algorithm=saved_algorithm
-	cases=cases+3
+	cases=cases+8
 end
 do
 	local station=require("mpp.train_station")

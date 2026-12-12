@@ -182,11 +182,6 @@ function layout:initialize_grid(state)
 	}
 	--]]
 
-	-- local m_size, m_area =  state.miner.size, state.miner.area
-	-- local function init_counts()
-	-- 	return {[m_size]=0, [m_area]=0}
-	-- end
-
 	local first = state._grid_next_y or y1
 	local grid = state._grid_next_y and state.grid or setmetatable({},grid_mt)
 	local rows = max(1,floor(4096 * state.performance_scaling / (x2-x1+1)))
@@ -195,15 +190,12 @@ function layout:initialize_grid(state)
 		local row = {}
 		grid[y] = row
 		for x = x1, x2 do
-			--local tx1, ty1 = conv(c.x1, c.y1, c.tw, c.th)
 			row[x] = {
 				x = x, y = y,
 				amount = 0,
 				neighbors_inner = 0,
 				neighbors_outer = 0,
 				neighbors_amount = 0,
-				--neighbor_counts = init_counts(),
-				gx = c.x1 + x, gy = c.y1 + y,
 				consumed = false,
 				convolve_amount = 0,
 				convolve_outer = 0,
@@ -260,6 +252,12 @@ function layout:process_grid(state)
 	local filtering_choice = state.ore_filtering_choice
 	
 	local convlist = state.convolution_cache
+	if #convlist==0 and next(convlist) then
+		local pending=convlist
+		convlist={}
+		for tile in pairs(pending) do convlist[#convlist+1]=tile end
+		state.convolution_cache=convlist
+	end
 	
 	local i = state.resource_iter or 1
 	while i <= num_resources and cost < budget do
@@ -285,9 +283,8 @@ function layout:process_grid(state)
 				cost = cost + price2
 			end
 		else
-			-- grid:convolve_separable_horizontal(tx-size+1, ty-size+1, extent_negative, size, area, convlist)
 			grid:convolve_separable_horizontal(tx-size+1, ty-size+1, extent_negative, size, area, convlist, amount)
-			table_insert(resource_tiles, tile)
+			resource_tiles[#resource_tiles+1]=tile
 			cost = cost + price
 		end
 
@@ -348,13 +345,6 @@ function layout:process_grid(state)
 
 	if state.resource_iter > num_resources then
 		state.resource_iter = 1
-		local convolved = state.convolution_cache
-		local new = {}
-		for k, _ in pairs(convolved) do
-			table_insert(new, k)
-		end
-		state.convolution_cache = new
-
 		return "process_grid_convolution"
 	end
 	return true
