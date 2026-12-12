@@ -926,3 +926,227 @@ all three optimized timing runs. It has been installed as the local test mod,
 with the previous archive retained under `before-optimization/`. Installation
 hashes and the 46-case comparison inventory are in `installation.json`; the
 source save remains unchanged.
+
+## Large station Apply, 2026-12-12
+
+Run `scripts/benchmark_output.py` with the usual `--factorio` and `--save`
+arguments and `--scenario large-apply`. The fixture uses a 128×128 iron patch,
+16 incoming express belts and four double-sided wagons. It moves the station
+three times by two tiles and applies the final preview. Use `--timing-only`
+for timings and omit it for geometry and ordered sprite comparisons.
+
+Factorio 2.1.25 on macOS arm64 ran the same input save and harness against
+`b745396` and the updated runtime. Each column gives the median of three
+isolated timing runs. The profiler measures task processing after the click.
+
+| Apply metric | `b745396` | Updated |
+| --- | ---: | ---: |
+| Full layout passes | 2 | 1 |
+| Ticks until the construction task finished | 242 | 155 |
+| Accumulated script time | 633.7 ms | 496.8 ms |
+| Longest script tick per run | 90.3 ms | 40.8 ms |
+
+The old snapshot missed 1,093 planned entities beyond the station anchor's
+margin. Apply now includes the completed preview's bounds for the same
+revision and surface. `calls.reused_validation` records whether the validated
+layout proceeded straight to construction. Each run reused that layout.
+Validation of the 8,537 connections took 17 batches at the default setting.
+The three updated peak ticks were 40.8, 92.5 and 28.2 ms. The 92.5 ms tick
+occurred in `deconstruct_layout`, which still processes its lists synchronously.
+
+All four preview geometry and ordered sprite hashes matched between versions,
+as did the final geometry hash for 12,200 construction ghosts. In a separate
+run, adding a chest within the expanded bounds after the first validation
+batch triggered a full replan. The chest was clear of the route and the
+resulting ghost geometry stayed identical.
+
+For preview requests, `ready_ticks` measures when Apply becomes available.
+`ticks` also includes the wait for retired rendering objects to be cleaned up.
+Each station move took 226 ticks to become ready and 305 ticks to drain the
+queue in both versions.
+
+The smaller `--scenario apply` fixture already reused validation. Splitting
+its 965 connections into two validation batches added one tick to Apply
+(43 to 44). Both versions produced the same 1,091 construction ghosts.
+
+## Moving a station, 2026-12-12
+
+The baseline for this round includes the Apply changes above. The two
+runtime archives have SHA-256 prefixes `8bfbbd7655e4` and `1363debd5e81`.
+The `large-apply` fixture ran three times per archive in separate Factorio
+2.1.25 processes on macOS arm64, alternating the order within each pair.
+Each run placed a station and moved it by two tiles three times. Snapshots
+were collected in separate processes.
+
+| Metric | Previous | Updated |
+| --- | ---: | ---: |
+| First station preview ready, ticks | 244 | 186 |
+| Each move ready, ticks | 226 | 168 |
+| Each move including overlay cleanup, ticks | 305 | 168 |
+| Render steps per move | 123 | 65 |
+| Median task time through readiness, ms | 158.9 | 149.8 |
+| Median task time including cleanup, ms | 165.1 | 149.8 |
+| Median of each move's peak script tick, ms | 5.89 | 5.27 |
+| Median of each move's 95th percentile tick, ms | 1.55 | 1.59 |
+| Apply, ticks | 155 | 155 |
+
+The wait to move a station fell by 58 ticks, about 0.97 seconds at 60 UPS.
+Cleanup after readiness is separate from that saving. Wall time per tick
+varied across runs. The worst observed move tick was 20.1 ms before and
+20.6 ms after. First-placement task time through readiness also varied, with
+medians of 195.1 and 200.1 ms. The scheduler uses deterministic work limits.
+
+While generating a cached output, the planner indexes the available mine
+and connection specifications in their final order. The renderer adds the
+remaining pieces and queries current neighbors once. Planned pieces retain
+priority over the world. A drill whose layers, tint and variant still match
+uses one unit of the drawing budget. Redrawn drills still use five. Each
+placement check runs again. Cleanup skips the consecutive render objects
+shared by the old and new overlays and still checks individual IDs after a
+gap, including on cancellation.
+
+Geometry and ordered sprite snapshots matched across `large-apply`, `move`,
+`outputs` and `fill` (21 previews plus the final 12,200 ghosts). The smaller
+`move` case reached readiness in 72 instead of 87 ticks, rotation in 64
+instead of 79, and reflection in 63 instead of 77. A separate run interrupted
+a redraw, changed the target during indexing and invalidated a sprite. Its
+final snapshots also matched. `scripts/test_preview_output_cache.py` checks
+the retained prefix and the indexing position across native save/reload.
+
+## Selection, grid preparation and deconstruction, 2026-12-12
+
+`scripts/benchmark_output.py --scenario large-apply` now records the first
+mine preview as `mine` before the four station requests. `--scenario dense-mine`
+selects 17,965 tiles of irregular iron ore with big drills in the compact
+layout and applies the mine without an external outlet. Both fixtures use
+the same `--factorio` and `--save` arguments as the earlier benchmarks.
+`details.selection.ms` measures the selection handler. The `mine` and
+`apply-final` task totals exclude their respective click handlers. The
+`environment` timer is part of `mining_initialize_grid`.
+
+Selection keeps the first resource at each exact position for each resource
+name, including fractional positions. One representative per name determines
+whether to switch to oil planning. Refresh compacts the selection in place.
+The planner retains the coordinates used for the patch bounds and checks
+current positions and amounts again before allowing reuse. Each cell enters
+the vertical convolution queue on its first horizontal contribution. Existing
+jobs with a set of pending cells convert it when horizontal processing resumes.
+
+For deconstruction, the planner probes groups of up to 128 consecutive
+footprints. An empty probe skips the corresponding individual queries.
+Groups with candidates and short tails of fewer than eight pieces use the
+original per-object tests in order. Only the individual footprints can
+issue orders. A heavily obstructed site can still require every exact check.
+
+Internal belts now use batches of 1,024 at the default performance setting
+during Apply validation and construction. The initial preview keeps its
+existing schedule. With the selection and grid changes alone, the median
+peak Apply tick on the dense fixture rose to 32.6 ms. Batching the internal
+belts reduced it to 17.2 ms at the cost of four extra ticks.
+
+The baseline includes the previous station-rendering improvements. The
+baseline and final working-tree archive SHA-256 prefixes are `1363debd5e81`
+and `ec0f782a65a3`. The final benchmark package used different ZIP compression.
+All uncompressed files matched the working-tree package byte for byte.
+Measurements are medians of five isolated timing runs per fixture and
+version on Factorio 2.1.25, macOS arm64, with a separate snapshot run.
+
+| Metric | 16,384 tiles before | 16,384 tiles after | 17,965 tiles before | 17,965 tiles after |
+| --- | ---: | ---: | ---: | ---: |
+| Selection handler, ms | 27.05 | 14.35 | 30.95 | 14.76 |
+| Initial grid setup including environment, ms | 13.67 | 9.18 | 20.23 | 13.29 |
+| First mine preview task time, ms | 189.44 | 182.88 | 260.83 | 243.74 |
+| First mine preview ready, ticks | 94 | 94 | 123 | 123 |
+| Deconstruction checks, ms | 24.09 | 4.90 | 12.53 | 2.17 |
+| Apply task time, ms | 513.16 | 488.32 | 338.98 | 317.72 |
+| Longest Apply tick per run, ms | 39.85 | 26.34 | 20.19 | 17.25 |
+| Apply duration, ticks | 155 | 157 | 197 | 201 |
+
+The final peak Apply ticks ranged from 23.4 to 32.9 ms for the station and
+15.1 to 28.1 ms for the dense mine. Station moves still reached readiness in
+168 ticks. All six preview geometry and ordered sprite snapshots matched the
+baseline, along with the 12,200 and 4,128 construction ghost snapshots.
+
+An isolated native test in all four directions replaced 512 individual
+empty-land checks with four area queries. With trees on the first and last
+belts and a third tree in a gap, four queries plus 256 individual checks
+produced the same two demolition orders in the same order. The native cache
+test also verifies that Undo cancels removal of a tree under a planned drill.
+
+## Candidate ranking, pole networks and Apply checks, 2026-12-12
+
+The baseline here is the preceding grid and deconstruction pass. Simple,
+compact, beacon and capacity rows now score offsets from drill counts, the
+two coverage sums, first-row and first-column occupancy, and row extremes.
+The selected offset and any fallback candidates still go through full
+placement and the uncovered-ore check. Debug exports retain full records.
+Each visited grid cell costs one ranking unit. Apply can process up to
+four ranking batches in a tick, stopping at the next stage.
+
+The old pole walk reused component numbers when it encountered an earlier
+group. On fragmented grids this could put a pole in two sets or lose a
+previous set. The planner now labels each connected component once before
+emitting poles. The bounded walk preserves the previous preview order on
+the regular fixtures. Its depth no longer limits connectivity. Compact
+big-drill pole pruning uses numeric spatial buckets and collision bounds
+without allocating a box for every nearby consumer.
+
+Apply still checks the current resources, options and world together.
+It groups planned entities by prototype and rotation. For each group,
+snapping is monotone on both axes, so the extreme coordinates determine
+the exact enclosing rectangle. Tiles are checked individually. The
+validation builder no longer computes demolition boxes during a preview.
+Each large connection batch queries its own footprint and restores the
+previous query area afterward. Normal construction shares the append-only
+ghost ID index with deconstruction. Truncating or replacing the list resets
+the index. Explicit extensions still account for the source mine separately.
+
+### Measurements
+
+Each column reports the median of five isolated Factorio 2.1.25 runs on
+macOS arm64, alternating the order of the two versions within each pair.
+The archive SHA-256 prefixes were `ec0f782a65a3` and `f02b25f5b64b`.
+Use `scripts/benchmark_output.py` with `--scenario large-apply` (16,384
+tiles and 16 incoming belts) or `--scenario dense-mine` (17,965 tiles,
+no external outlet). Use `--timing-only` for timing, omit it for snapshots,
+and use `--package` to measure another runtime with the same harness.
+
+| Metric | 16,384 before | 16,384 after | 17,965 before | 17,965 after |
+| --- | ---: | ---: | ---: | ---: |
+| First preview ready, ticks | 94 | 94 | 123 | 106 |
+| First preview task time, ms | 166.2 | 140.2 | 218.7 | 199.6 |
+| First preview peak tick, ms | 20.9 | 10.4 | 15.2 | 11.7 |
+| Candidate scoring and coverage, ms | 20.9 | 6.9 | 53.8 | 39.0 |
+| Pole layout in preview, ms | 12.2 | 0.8 | 15.2 | 9.3 |
+| Apply validation recheck, ms | 17.3 | 10.8 | 9.7 | 8.1 |
+| Apply task time, ms | 430.8 | 329.5 | 273.9 | 172.6 |
+| Apply peak tick, ms | 23.0 | 23.6 | 17.0 | 9.6 |
+| Apply duration, ticks | 157 | 157 | 201 | 117 |
+
+The first preview and Apply totals exclude the click handlers. Stage
+timers are included in those totals. The dense fixture used 23 ranking
+batches instead of 90. Its Apply duration fell by 84 ticks, or 1.40 seconds
+at 60 UPS. On the station fixture Apply did less work in the same number
+of ticks. The median peak did not improve: individual runs ranged from
+20.3 to 37.5 ms before and 12.3 to 28.5 ms after.
+
+### Correctness checks
+
+- The native `large-apply`, `dense-mine`, `move`, `outputs` and `fill`
+  fixtures matched the preceding runtime in all 25 snapshots (23 previews
+  with ordered sprites and two final construction layouts).
+- The comparison covered 2,520 candidate offsets and 96 pruning cases.
+  It matched the baseline's scores, drill and lane records, and ordered
+  list of retained poles in the pruning cases.
+- The 128 synthetic connectivity grids are a correctness test, not an
+  equality test. The baseline emitted duplicate poles in 31 cases and
+  omitted poles serving consumers in 67 (76 distinct affected grids).
+  Both counts fell to zero. These artificial patterns are not a frequency
+  estimate for normal maps.
+- Adding a chest in the expanded station area after 512 connection checks
+  forced a replan. The chest was off the route and all 12,200 ghosts matched.
+  Native ore filtering, consecutive plans, cancellation and Undo passed.
+- The single-process benchmark continued through the five checkpoints with
+  a copied list of ranked candidates. This did not exercise disk save/load.
+  Run `scripts/test_preview_output_cache.py` with a local server to check
+  the new ranking checkpoint across a real restart.

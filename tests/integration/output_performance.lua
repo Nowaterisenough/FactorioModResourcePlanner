@@ -11,9 +11,11 @@ local perf_cache=require('mpp.preview_output_cache')
 local perf_balancer=require('mpp.output_balancer')
 local perf_util=require('mpp.mpp_util')
 local scenario=output_performance_scenario or 'outputs'
+local large_apply=scenario=='large-apply'
+local dense_mine=scenario=='dense-mine'
 local first_station=scenario=='station-first'
 local applied_station=scenario=='station-output-only'
-local dense_scenario=scenario=='dense-repeat' or scenario=='dense-station' or first_station or applied_station
+local dense_scenario=dense_mine or scenario=='dense-repeat' or scenario=='dense-station' or first_station or applied_station
 local load_scenario=scenario=='load' or scenario=='load-repeat' or scenario=='load-output-only' or dense_scenario
 local capture_snapshots=output_performance_capture~=false
 local perf_active,perf_stats,perf_calls=false,{},{}
@@ -26,7 +28,7 @@ local function timing(label,fn,...)
  if not stat then stat={timer=helpers.create_profiler(true),count=0};perf_stats[label]=stat end
  stat.timer.add(timer);stat.count=stat.count+1
  if label=='render' or label=='render_step' and a then
-  local reused=b and table_size(b) or 0
+  local reused=(b and table_size(b) or 0)+(c or 0)
   perf_calls.render_created=(perf_calls.render_created or 0)+#a-reused
   perf_calls.render_reused=(perf_calls.render_reused or 0)+reused
  end
@@ -46,6 +48,18 @@ wrap(perf_preview,'complete','complete')
 wrap(perf_output,'refresh','output_refresh')
 wrap(perf_cache,'resume','cache_validate')
 wrap(perf_cache,'refresh','cache_refresh')
+wrap(require('layouts.common'),'process_postponed','ore_coverage')
+wrap(require('mpp.pole_grid_mt'),'find_connectivity','pole_connectivity')
+wrap(require('mpp.beacon_rows'),'prune_poles','pole_pruning')
+if perf_cache.begin then wrap(perf_cache,'begin','environment') end
+if perf_cache.can_build then
+ local can_build=perf_cache.can_build
+ perf_cache.can_build=function(...)
+  local allowed=timing('apply_recheck',can_build,...)
+  if perf_active then perf_calls.reused_validation=allowed and 1 or 0 end
+  return allowed
+ end
+end
 local function verify_station_ingress(state,route)
  local cells,ports,used={},{},{}
  local function key(x,y) return x..','..y end
@@ -136,6 +150,9 @@ elseif scenario=='load' then cases={
  {name='load-rotated',balance=true,x=-138.5,y=-10.5,dir=0},
  {name='load-moved-again',balance=true,x=-134.5,y=-14.5,dir=12},
 }
+elseif large_apply then
+ cases={}
+ for index=1,4 do cases[index]={name='station-'..index,station=true,x=199+2*index,y=201,dir=0} end
 elseif scenario=='apply' then cases={{name='station-apply',station=true,x=65,y=65,dir=0}} end
 if scenario=='load-repeat' or scenario=='load-output-only' or dense_scenario then
  cases={}
@@ -154,7 +171,7 @@ if first_station or applied_station then
  end
 end
 local phase,index,player,data,surface,start_tick=0,0
-local total
+local total,ready_ticks
 local function snapshot(name,specs)
  if not capture_snapshots then return end
  local rows={}
@@ -183,6 +200,7 @@ local function snapshot_sprites(name,objects)
 end
 local function report(name,ready,entities)
  log({'','OUTPUT PERF ',name,' total=',total,' ticks=',game.tick-start_tick,' ready=',tostring(ready),' entities=',entities,' calls=',helpers.table_to_json(perf_calls)})
+ if ready_ticks then log('OUTPUT PERF READY '..name..' ticks='..ready_ticks);ready_ticks=nil end
  local keys={};for k in pairs(perf_stats) do keys[#keys+1]=k end;table.sort(keys)
  for _,k in ipairs(keys) do local s=perf_stats[k];log({'','OUTPUT PERF DETAIL ',name,' ',k,' count=',s.count,' time=',s.timer}) end
 end
@@ -213,13 +231,14 @@ local function initialize()
   c.miner_quality_choice='normal';c.pole_quality_choice='normal';c.beacon_choice='none'
   c.module_choice='speed-module-3';c.module_quality_choice='normal';c.belt_choice='express-transport-belt'
   c.output_belt_count_choice=24;c.lamp_choice=true
-  if first_station then
+  if first_station or dense_mine then
    c.output_balance_choice=false;c.output_station_choice=false;c.output_locomotive_count_choice=2
    c.output_wagon_count_choice=4;c.output_loading_side_choice='double';c.terrain_mode_choice='fill'
   end
  end
+ if large_apply or dense_mine then c.remove_entities_choice=false end
  perf_gui.show_interface(player)
- local edge=(scenario=='large' or scenario=='move') and 63 or 23
+ local edge=large_apply and 127 or (scenario=='large' or scenario=='move') and 63 or 23
  local resources={}
  if scenario=='irregular' or scenario=='contour' or load_scenario then
   local scale=dense_scenario and 2 or 1
@@ -237,6 +256,12 @@ local function initialize()
   assert(dense_scenario and #resources==17965 or not dense_scenario and #resources==4508,'irregular fixture changed')
  else
   for x=0,edge do for y=0,edge do resources[#resources+1]=surface.create_entity{name='iron-ore',position={x+.5,y+.5},amount=50000} end end
+ end
+ if large_apply or dense_mine then
+  cases[0]={name='mine'}
+  perf_active=true;total=helpers.create_profiler(true);start_tick=game.tick
+  assert(timing('selection',perf_preview.select,{player_index=player.index,surface=surface,entities=resources}))
+  phase=3;return
  end
  assert(perf_preview.select{player_index=player.index,surface=surface,entities=resources})
  phase=(scenario=='load-output-only' or applied_station) and 6 or 1
@@ -276,7 +301,7 @@ local function step()
   choices.output_station_choice=c.station==true;choices.output_balance_choice=c.balance==true;choices.output_belt_count_choice=dense_scenario and 24 or 8;choices.output_locomotive_count_choice=2;choices.output_wagon_count_choice=c.wagons or 4;choices.output_loading_side_choice='double';choices.belt_planner_choice=true
   local tiles={};for x=-40,40 do for y=-15,-5 do tiles[#tiles+1]={name=c.water and (c.tile or 'water') or 'grass-1',position={x,y}} end end;surface.set_tiles(tiles);choices.terrain_mode_choice=c.water and not c.fill and 'avoid' or 'fill';if not first_station then choices.deconstruction_choice=c.blocked==true end
   if c.blocked then for x=-27,-21 do for y=-28,-23 do surface.create_entity{name='steel-chest',position={x+.5,y+.5},force=player.force} end end end
-  if first_station or applied_station or (scenario=='move' or load_scenario) and index>1 then phase=2;return end
+  if first_station or applied_station or (scenario=='move' or large_apply or load_scenario) and index>1 then phase=2;return end
   data.preview.belt_target=nil;perf_preview.request(data);phase=2;return
  end
  if phase==2 then
@@ -289,10 +314,11 @@ local function step()
  end
  if phase==3 then
   perf_active=false
+  if large_apply then assert(data.preview.ready and data.preview.belt_specification.count==16,'expected a valid 16-input station') end
   snapshot(cases[index].name,data.preview.specs)
   snapshot_sprites(cases[index].name,data.preview.renderings)
   report(cases[index].name,data.preview.ready,data.preview.entity_count or 0)
-  if scenario=='apply' then
+  if scenario=='apply' or dense_mine or large_apply and index==#cases then
    perf_stats={};perf_calls={};perf_active=true;total=helpers.create_profiler(true);start_tick=game.tick
    assert(timing('apply_click',perf_preview.apply,data),'Apply refused the measured preview')
    phase=5
@@ -303,6 +329,7 @@ local function performance_tick(event)
  local timer=perf_active and helpers.create_profiler()
  task_runner_handler(event)
  if timer then timer.stop();total.add(timer);log({'','OUTPUT PERF TICK ',phase==5 and 'apply-final' or cases[index].name,' ',timer}) end
+ if perf_active and phase==3 and not ready_ticks and data.preview.ready then ready_ticks=game.tick-start_tick end
  step()
  if phase~=4 then script.on_event(defines.events.on_tick,performance_tick) end
 end

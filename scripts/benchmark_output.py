@@ -24,7 +24,7 @@ def main():
     baseline = parser.add_mutually_exclusive_group()
     baseline.add_argument("--ref", help="Git revision to compare with the working tree")
     baseline.add_argument("--package", type=Path, help="Previously packaged runtime to compare with the working tree")
-    parser.add_argument("--scenario", choices=("outputs", "large", "move", "apply", "irregular", "contour", "load", "load-repeat", "load-output-only", "dense-repeat", "dense-station", "station-first", "station-output-only", "fill"), default="outputs",
+    parser.add_argument("--scenario", choices=("outputs", "large", "move", "apply", "large-apply", "irregular", "contour", "load", "load-repeat", "load-output-only", "dense-mine", "dense-repeat", "dense-station", "station-first", "station-output-only", "fill"), default="outputs",
                         help="Output previews, large/irregular mines, beacon contours, station moves, or application")
     parser.add_argument("--timing-only", action="store_true",
                         help="Skip correctness snapshots and their allocations between measured requests")
@@ -102,6 +102,8 @@ def main():
     for name, ms, ticks, ready, entities, calls in re.findall(pattern, log):
         cases.setdefault(name, {}).update(total_ms=float(ms), ticks=int(ticks), ready=ready == "true",
                                           entities=int(entities), calls=json.loads(calls))
+    for name, ticks in re.findall(r"OUTPUT PERF READY ([\w-]+) ticks=(\d+)", log):
+        cases[name]["ready_ticks"] = int(ticks)
     for name, part, count, ms in re.findall(r"OUTPUT PERF DETAIL ([\w-]+) ([\w_]+) count=(\d+) .*?([\d.]+)ms", log):
         cases.setdefault(name, {}).setdefault("details", {})[part] = {"count": int(count), "ms": float(ms)}
     for name, case in cases.items():
