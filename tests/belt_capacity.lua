@@ -44,6 +44,33 @@ do
 		end
 	end
 	local score=layout:_get_layout_heuristic(candidate_state)
+	candidate_state.coords.extent_x1,candidate_state.coords.extent_y1=-5,-5
+	candidate_state.coords.extent_x2,candidate_state.coords.extent_y2=30,30
+	candidate_state.pole_gap=1
+	for _,name in ipairs{"simple","compact","beacon_rows","pipe","logistics"} do
+		local rows=require("layouts."..name)
+		candidate_state.miner_stride=name=="beacon_rows" and 8 or 5
+		for _,coverage in ipairs{false,true} do
+			candidate_state.coverage_choice=coverage
+			local evaluate=rows:_get_layout_heuristic(candidate_state)
+			for _,origin in ipairs{{1,1},{-2,-1},{4,6},{2,25},{40,40}} do
+				local ranked=rows:_placement_attempt(candidate_state,origin,true)
+				candidate_state.debug_dump=true
+				local full=rows:_placement_attempt(candidate_state,origin,true)
+				candidate_state.debug_dump=false
+				check(not ranked.miners and not ranked.postponed and not ranked.lane_layout,name.." retained unselected drills")
+				check(full.miners and full.postponed and full.lane_layout,name.." lost debug geometry")
+				check(ranked.heuristics.drill_count==#full.miners and ranked.heuristics.lane_count==#full.lane_layout,
+					name.." counted empty rows or drills incorrectly")
+				check(ranked.heuristics.penalty==full.heuristics.penalty,name.." changed the edge penalty")
+				local counted,expanded=evaluate(ranked.heuristics,candidate_state.miner),evaluate(full.heuristics,candidate_state.miner)
+				check(counted==expanded or counted~=counted and expanded~=expanded,name.." changed candidate score")
+				if #full.miners>0 then check(ranked.price>=#full.miners,name.." ignored scoring work") end
+			end
+		end
+	end
+	candidate_state.coverage_choice=false
+	candidate_state.miner_stride=5
 	for _,tight in ipairs{true,false} do
 		candidate_state._capacity_tight_big=tight
 		for _,offset in ipairs{{1,1},{-2,-1},{4,6},{2,25},{40,40}} do

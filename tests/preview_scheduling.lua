@@ -29,4 +29,15 @@ local other={layout_choice="simple",preview_only=true,_callback="layout_attempts
 storage.tasks[2]=other
 runner.mining_patch_task(state)
 assert(calls==10 and completed==1 and storage.tasks[1]==other,"batch consumed the next player's job")
+result=true
+other._apply_after_preview=true
+runner.mining_patch_task(other)
+assert(calls==14,"Apply stalled on individual ranking batches")
+other.debug_dump=true
+runner.mining_patch_task(other)
+assert(calls==15,"full debug geometry used the scoring-only batch limit")
+other.debug_dump=false
+result="prepare_miner_layout"
+runner.mining_patch_task(other)
+assert(calls==16 and other._callback=="prepare_miner_layout","Apply ran placement in the ranking tick")
 print("Preview scheduling: bounded batches, heavy-step boundaries, Apply and player isolation passed")

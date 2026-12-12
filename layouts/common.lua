@@ -195,6 +195,75 @@ function common.finalize_heuristic_values(attempt, block, coords)
 	block.penalty = common.heuristic_penalties(attempt)
 end
 
+function common.drill_rows(layout, state, offset, rank_only, grid_bounds)
+	local miner,coords=state.miner,state.coords
+	local size=miner.size
+	local accept=layout:_get_miner_placement_heuristic(state)
+	local count_only=rank_only and not state.debug_dump
+	local stats=common.init_heuristic_values()
+	local result={sx=offset[1],sy=offset[2],heuristics=stats,heuristic_score=0,
+		bx=math.huge,by=math.huge,b2x=-math.huge,b2y=-math.huge}
+	if grid_bounds then
+		result.bx,result.by=coords.extent_x2+result.sx,coords.extent_y2+result.sx
+		result.b2x,result.b2y=coords.extent_x1+result.sy,coords.extent_y1+result.sy
+	end
+	if not count_only then result.miners,result.postponed,result.lane_layout={},{},{} end
+	local drills,lines,visited,inner,outer=0,0,0,0,0
+	local first_row,first_column=false,false
+
+	local function scan(row_y,last_x,stride,direction,start_x)
+		lines=lines+1
+		if not count_only then result.lane_layout[lines]={y=row_y,row_index=lines,start_x=start_x} end
+		local row=state.grid[row_y]
+		local origin=start_x or result.sx
+		local first,last
+		local column=1
+		for column_x=origin,last_x,stride do
+			local tile=row and row[column_x]
+			if tile and not tile.forbidden and tile.neighbors_outer>0 then
+				local placed=accept(tile)
+				if placed then
+					first=first or column_x
+					last=column_x
+					if count_only then
+						drills=drills+1
+						inner=inner+tile.neighbors_inner
+						outer=outer+tile.neighbors_outer
+					else
+						common.add_heuristic_values(stats,miner,tile)
+					end
+				end
+				if not count_only then
+					local list=placed and result.miners or result.postponed
+					list[#list+1]={x=column_x,y=row_y,origin_x=column_x+miner.x,origin_y=row_y+miner.y,
+						tile=tile,line=lines,column=column,direction=direction}
+				end
+			end
+			column=column+1
+		end
+		visited=visited+column-1
+		if first then
+			first_row=first_row or lines==1
+			first_column=first_column or first==origin
+			result.bx,result.by=min(result.bx,first-1),min(result.by,row_y-1)
+			result.b2x,result.b2y=max(result.b2x,last+size-1),max(result.b2y,row_y+size-1)
+		end
+	end
+
+	local function finish()
+		result.price=visited*(count_only and 1 or miner.area)
+		if count_only then
+			stats.inner_neighbor_sum,stats.outer_neighbor_sum=inner,outer
+			common.layout_density(result,stats,coords,drills,lines)
+			stats.penalty=(drills==0 and 1 or 0)+(first_row and 0 or 1)+(first_column and 0 or 1)
+		else
+			common.finalize_heuristic_values(result,stats,coords)
+		end
+		return result
+	end
+	return scan,finish
+end
+
 ---Utility to fill in postponed miners on unconsumed resources
 ---@param state SimpleState
 ---@param attempt PlacementAttempt

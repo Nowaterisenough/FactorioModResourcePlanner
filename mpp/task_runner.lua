@@ -150,7 +150,8 @@ function task_runner.mining_patch_task(state)
 	-- well below a frame. Do not spend a full game tick on every small batch,
 	-- or run the following unbounded routing/placement step in the same frame.
 	local callback=state._callback
-	local batches=state.preview_only and not state._apply_after_preview and batchable_preview_steps[callback] and 4 or 1
+	local ranking=callback=="layout_attempts" and not state.debug_dump
+	local batches=state.preview_only and (ranking or not state._apply_after_preview and batchable_preview_steps[callback]) and 4 or 1
 	for _=1,batches do
 		mining_patch_step(state)
 		if storage.tasks[1]~=state or state._callback~=callback then break end

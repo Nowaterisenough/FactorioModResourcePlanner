@@ -460,82 +460,19 @@ end
 ---@param state SimpleState
 ---@param attempt PlacementCoords
 ---@return PlacementAttempt
-function layout:_placement_attempt(state, attempt)
-	local shift_x, shift_y = attempt[1], attempt[2]
-	local grid = state.grid
-	local M = state.miner
-	local size, area = M.size, M.area
-	local pole_gap = state.pole_gap
-	local miners, postponed = {}, {}
-	local heuristic_values = common.init_heuristic_values()
-	local lane_layout = {}
-	local bx, by = state.coords.extent_x2 + shift_x, state.coords.extent_y2 + shift_x
-	local b2x, b2y = state.coords.extent_x1 + shift_y, state.coords.extent_y1 + shift_y
-
-	local heuristic = self:_get_miner_placement_heuristic(state)
-
-	local row_index = 1
-	local y = shift_y
-	-- for y = shift_y, state.coords.th + size, size * 2 + pole_gap do
-	
-	local last_y = state.coords.th + common.drill_scan_margin(state, size-1)
-	local last_x = state.coords.tw + common.drill_scan_margin(state, size+1)
-	while y <= last_y do
-		local column_index = 1
-		lane_layout[#lane_layout+1] = {y = y, row_index = row_index}
-		
-		for x = shift_x, last_x, size do
-			local tile = grid:get_tile(x, y) --[[@as GridTile]]
-			---@type MinerPlacementInit
-			local miner = {
-				x = x,
-				y = y,
-				origin_x = x + M.x,
-				origin_y = y + M.y,
-				tile = tile,
-				line = row_index,
-				column = column_index,
-				direction = row_index % 2 == 1 and SOUTH or NORTH,
-			}
-			if tile.forbidden then
-				-- no op
-			elseif tile.neighbors_outer > 0 and heuristic(tile) then
-				miners[#miners+1] = miner
-				common.add_heuristic_values(heuristic_values, M, tile)
-				bx, by = min(bx, x-1), min(by, y-1)
-				b2x, b2y = max(b2x, x + size - 1), max(b2y, y + size - 1)
-			elseif tile.neighbors_outer > 0 then
-				postponed[#postponed+1] = miner
-			end
-			column_index = column_index + 1
-		end
-		
-		if row_index % 2 == 0 then
-			y = y + size + pole_gap
-		else
-			y = y + size + 1
-		end
-		row_index = row_index + 1
+function layout:_placement_attempt(state, attempt, rank_only)
+	local size=state.miner.size
+	local scan,finish=common.drill_rows(self,state,attempt,rank_only,true)
+	local coords=state.coords
+	local last_x=coords.tw+common.drill_scan_margin(state,size+1)
+	local last_y=coords.th+common.drill_scan_margin(state,size-1)
+	local row_y,forward=attempt[2],true
+	while row_y<=last_y do
+		scan(row_y,last_x,size,forward and SOUTH or NORTH)
+		row_y=row_y+size+(forward and 1 or state.pole_gap)
+		forward=not forward
 	end
-
-	local result = {
-		sx = shift_x,
-		sy = shift_y,
-		bx = bx,
-		by = by,
-		b2x = b2x,
-		b2y = b2y,
-		miners = miners,
-		postponed = postponed,
-		lane_layout = lane_layout,
-		heuristics = heuristic_values,
-		heuristic_score = -(0/0),
-		price = 0,
-	}
-
-	common.finalize_heuristic_values(result, heuristic_values, state.coords)
-
-	return result
+	return finish()
 end
 
 ---@param self SimpleLayout

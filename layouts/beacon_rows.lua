@@ -32,39 +32,18 @@ function layout:deconstruct_previous_ghosts(state)
 	return next_step
 end
 
-function layout:_placement_attempt(state,attempt)
-	local M,C = state.miner,state.coords
-	local miners,postponed,lanes = {},{},{}
-	local H = common.init_heuristic_values()
-	local sx,sy = attempt[1],attempt[2]
-	local bx,by,b2x,b2y = math.huge,math.huge,-math.huge,-math.huge
-	local heuristic = self:_get_miner_placement_heuristic(state)
-	local line,y = 1,sy
-	local last_y = C.th + common.drill_scan_margin(state, M.size-1)
-	local last_x = C.tw + common.drill_scan_margin(state, M.size)
-	while y<=last_y do
-		lanes[line] = {y=y,row_index=line}
-		local column = 1
-		for x=sx,last_x,state.miner_stride do
-			local tile = state.grid:get_tile(x,y)
-			local miner = {x=x,y=y,origin_x=x+M.x,origin_y=y+M.y,tile=tile,line=line,column=column,
-				direction=line%2==1 and S or N}
-			if tile and not tile.forbidden and tile.neighbors_outer>0 then
-				if heuristic(tile) then
-					miners[#miners+1] = miner
-					common.add_heuristic_values(H,M,tile)
-					bx,by,b2x,b2y = min(bx,x-1),min(by,y-1),max(b2x,x+M.size-1),max(b2y,y+M.size-1)
-				else postponed[#postponed+1] = miner end
-			end
-			column = column+1
-		end
-		y = y+M.size+(line%2==1 and 1 or state.pole_gap)
-		line = line+1
+function layout:_placement_attempt(state,attempt,rank_only)
+	local size=state.miner.size
+	local scan,finish=common.drill_rows(self,state,attempt,rank_only)
+	local last_y=state.coords.th+common.drill_scan_margin(state,size-1)
+	local last_x=state.coords.tw+common.drill_scan_margin(state,size)
+	local row_y,forward=attempt[2],true
+	while row_y<=last_y do
+		scan(row_y,last_x,state.miner_stride,forward and S or N)
+		row_y=row_y+size+(forward and 1 or state.pole_gap)
+		forward=not forward
 	end
-	local result = {sx=sx,sy=sy,bx=bx,by=by,b2x=b2x,b2y=b2y,miners=miners,postponed=postponed,
-		lane_layout=lanes,heuristics=H,price=0,heuristic_score=0}
-	common.finalize_heuristic_values(result,H,C)
-	return result
+	return finish()
 end
 
 function layout:prepare_miner_layout(state)

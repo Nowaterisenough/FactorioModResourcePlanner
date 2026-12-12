@@ -90,64 +90,20 @@ function layout:prepare_layout_attempts(state)
 end
 
 function layout:_placement_attempt(state,attempt,rank_only)
-	local M,C=state.miner,state.coords
-	-- Both scoring modes can rank the offsets before allocating individual drill records.
-	local count_only=rank_only and not state.debug_dump
-	local miners,postponed,lanes={},{},{}
-	local H=common.init_heuristic_values()
-	local sx,sy=attempt[1],attempt[2]
-	local bx,by,b2x,b2y=math.huge,math.huge,-math.huge,-math.huge
-	local heuristic=self:_get_miner_placement_heuristic(state)
-	local stagger=not state._capacity_tight_big and not state._beacon_rows and not state._capacity_fluid and M.size>=5
-	local line,visited,drills=1,0,0
-	local first_row,first_column=false,false
-	local y=sy
-	local last_y = C.th + common.drill_scan_margin(state, M.size-1)
-	local last_x = C.tw + common.drill_scan_margin(state, M.size)
-	while y<=last_y do
-		local row_x=sx+(stagger and line%2==0 and floor(M.size/2) or 0)
+	local size=state.miner.size
+	local scan,finish=common.drill_rows(self,state,attempt,rank_only)
+	local stagger=not state._capacity_tight_big and not state._beacon_rows and not state._capacity_fluid and size>=5
+	local last_y=state.coords.th+common.drill_scan_margin(state,size-1)
+	local last_x=state.coords.tw+common.drill_scan_margin(state,size)
+	local line,row_y=1,attempt[2]
+	while row_y<=last_y do
+		local row_x=attempt[1]+(stagger and line%2==0 and floor(size/2) or 0)
 		local direction=state._capacity_tight_big and line%2==0 and N or S
-		if not count_only then lanes[line]={y=y,row_index=line,start_x=row_x} end
-		local column=1
-		local row=state.grid[y]
-		for x=row_x,last_x,state.miner_stride do
-			local tile=row and row[x]
-			if tile and not tile.forbidden and tile.neighbors_outer>0 then
-				local placed=heuristic(tile)
-				if placed then
-					bx,by,b2x,b2y=min(bx,x-1),min(by,y-1),max(b2x,x+M.size-1),max(b2y,y+M.size-1)
-					if count_only then
-						drills=drills+1
-						H.inner_neighbor_sum=H.inner_neighbor_sum+tile.neighbors_inner
-						H.outer_neighbor_sum=H.outer_neighbor_sum+tile.neighbors_outer
-						first_row=first_row or line==1
-						first_column=first_column or column==1
-					else
-						common.add_heuristic_values(H,M,tile)
-					end
-				end
-				if not count_only then
-					local list=placed and miners or postponed
-					list[#list+1]={x=x,y=y,origin_x=x+M.x,origin_y=y+M.y,tile=tile,line=line,column=column,direction=direction}
-				end
-			end
-			column=column+1
-		end
-		visited=visited+column-1
-		y=y+M.size+row_gap(state,line)+(state._capacity_separate_power and 1 or 0)
+		scan(row_y,last_x,state.miner_stride,direction,row_x)
+		row_y=row_y+size+row_gap(state,line)+(state._capacity_separate_power and 1 or 0)
 		line=line+1
 	end
-	local result={sx=sx,sy=sy,bx=bx,by=by,b2x=b2x,b2y=b2y,heuristics=H,price=visited*M.area,heuristic_score=0}
-	if count_only then
-		-- Counting probes has fixed cost regardless of the mining radius.
-		result.price=visited*4
-		common.layout_density(result,H,C,drills,line-1)
-		H.penalty=(drills==0 and 1 or 0)+(first_row and 0 or 1)+(first_column and 0 or 1)
-		return result
-	end
-	result.miners,result.postponed,result.lane_layout=miners,postponed,lanes
-	common.finalize_heuristic_values(result,H,C)
-	return result
+	return finish()
 end
 
 local function issue(state,x,y,reason)

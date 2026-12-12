@@ -1,7 +1,6 @@
 local outlets = require("mpp.mining_outlets")
 local belt_capacity = require("mpp.belt_capacity")
 local floor, ceil = math.floor, math.ceil
-local min, max = math.min, math.max
 
 local base = require("layouts.base")
 local common = require("layouts.common")
@@ -10,7 +9,6 @@ local mpp_util = require("mpp.mpp_util")
 local pole_grid_mt = require("mpp.pole_grid_mt")
 local drawing      = require("mpp.drawing")
 local EAST, NORTH, SOUTH, WEST = mpp_util.directions()
-local table_insert = table.insert
 
 ---@class CompactLayout : SimpleLayout
 local layout = table.deepcopy(simple)
@@ -60,71 +58,19 @@ end
 
 ---@param state CompactState
 ---@return PlacementAttempt
-function layout:_placement_attempt(state, attempt)
-	local grid = state.grid
-	local M = state.miner
-	local size = M.size
-	local miners, postponed = {}, {}
-	local heuristic_values = common.init_heuristic_values()
-	local lane_layout = {}
-	local shift_x, shift_y = attempt[1], attempt[2]
-	local bx, by = state.coords.extent_x2 + shift_x, state.coords.extent_y2 + shift_x
-	local b2x, b2y = state.coords.extent_x1 + shift_y, state.coords.extent_y1 + shift_y
-
-	local heuristic = self:_get_miner_placement_heuristic(state)
-
-	local row_index = 1
-	local last_x = state.coords.tw + common.drill_scan_margin(state, 0)
-	local last_y = state.coords.th + common.drill_scan_margin(state, size)
-	for y_float = shift_y, last_y, size + 0.5 do
-		local y = ceil(y_float)
-		local column_index = 1
-		lane_layout[#lane_layout+1] = {y = y, row_index = row_index}
-		for x = shift_x, last_x, size do
-			local tile = grid:get_tile(x, y) --[[@as GridTile]]
-			local miner = {
-				x = x,
-				y = y,
-				origin_x = x + M.x,
-				origin_y = y + M.y,
-				tile = tile,
-				line = row_index,
-				column = column_index,
-				direction = row_index % 2 == 1 and SOUTH or NORTH,
-			}
-			if tile.forbidden then
-				-- no op
-			elseif tile.neighbors_outer > 0 and heuristic(tile) then
-				miners[#miners+1] = miner
-				common.add_heuristic_values(heuristic_values, M, tile)
-				bx, by = min(bx, x-1), min(by, y-1)
-				b2x, b2y = max(b2x, x + size - 1), max(b2y, y + size - 1)
-			elseif tile.neighbors_outer > 0 then
-				postponed[#postponed+1] = miner
-			end
-			column_index = column_index + 1
-		end
-		row_index = row_index + 1
+function layout:_placement_attempt(state, attempt, rank_only)
+	local size=state.miner.size
+	local scan,finish=common.drill_rows(self,state,attempt,rank_only,true)
+	local coords=state.coords
+	local last_x=coords.tw+common.drill_scan_margin(state,0)
+	local last_y=coords.th+common.drill_scan_margin(state,size)
+	local forward=true
+	for row_y=attempt[2],last_y,size+0.5 do
+		scan(ceil(row_y),last_x,size,forward and SOUTH or NORTH)
+		forward=not forward
 	end
-	
-	local result = {
-		sx = shift_x,
-		sy = shift_y,
-		bx = bx,
-		by = by,
-		b2x = b2x,
-		b2y = b2y,
-		miners = miners,
-		postponed = postponed,
-		lane_layout = lane_layout,
-		heuristics = heuristic_values,
-		heuristic_score = -(0/0),
-		unconsumed = 0,
-		price = 0,
-	}
-
-	common.finalize_heuristic_values(result, heuristic_values, state.coords)
-	
+	local result=finish()
+	result.unconsumed=0
 	return result
 end
 
