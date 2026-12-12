@@ -297,6 +297,30 @@ preview.request(data,true)
 assert(not draft.output_job,"retarget did not cancel construction")
 preview.cancel(data)
 assert(not data.preview and not overlays[1].valid,"cancel leaked retained sprites")
+do
+	local active,old=fixture()
+	local kept={}
+	for index=1,600 do old[index]=object();kept[index]=old[index] end
+	for index=601,900 do old[index]=object() end
+	kept[601]=old[700]
+	active.render_job={objects=kept,retained_prefix=600,retained={[old[700].id]=true},remaining=1,ready=true}
+	preview.tick()
+	assert(storage.preview_cleanup[1].index==601,"cleanup started inside the retained prefix")
+	preview.tick()
+	assert(old[600].valid and not old[601].valid and old[700].valid and old[857].valid)
+	preview.tick()
+	assert(not storage.preview_cleanup and not old[900].valid,"cleanup did not release the obsolete tail")
+	local fresh=object()
+	local interrupted={}
+	for index=1,600 do interrupted[index]=kept[index] end
+	interrupted[601]=fresh
+	active.render_job={objects=interrupted,retained_prefix=600,retained={}}
+	preview.request(data,true)
+	assert(not fresh.valid and kept[600].valid and not storage.preview_cleanup,"retarget retired a shared layer")
+	preview.cancel(data)
+	while storage.preview_cleanup do preview.tick() end
+	assert(not old[1].valid and not old[700].valid,"final cancellation leaked reused layers")
+end
 -- Moving a target while the renderer is active must reset the visible
 -- indicator; an idle or cancelled draft must release it immediately.
 draft=fixture()

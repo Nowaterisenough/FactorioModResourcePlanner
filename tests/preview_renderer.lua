@@ -340,6 +340,93 @@ for i,obj in ipairs(finished) do
  assert(obj==expected[i] and retained[obj.id],"save/load continuation changed ordered sprite reuse")
 end
 cases=cases+3
+do
+	local wide={surface=surface,player_index=1,revision=7,specs={}}
+	for index=1,780 do
+		wide.specs[index]={name="entity-ghost",inner_name="belt",position={index-800.5,index%3+.5},direction=N}
+	end
+	wide.specs[780].position={12.5,-84.5}
+	local pending=reloaded.begin(wide,{})
+	assert(not reloaded.step(wide,pending,192) and not wide.sprite_renderings,"partial bounds were published")
+	repeat finished=reloaded.step(wide,pending,192) until finished
+	local rendered=wide.sprite_renderings
+	assert(rendered.revision==7 and rendered.area[1][1]==-803.5 and rendered.area[1][2]==-88.5
+		and rendered.area[2][1]==16.5 and rendered.area[2][2]==6.5,"render did not retain all batches' bounds")
+	wide.revision=8
+	wide.specs={wide.specs[780]}
+	reloaded.render(wide,{})
+	assert(wide.sprite_renderings.revision==8 and wide.sprite_renderings.area[1][1]==8.5,"small preview retained old bounds")
+	cases=cases+3
+end
+do
+	local scans,checks,obstructed=0,0,false
+	local neighbors={}
+	local live_surface={
+		find_entities_filtered=function(query)
+			scans=scans+1
+			assert(query.area[1][1]<=-3.5 and query.area[2][1]==314.5)
+			return neighbors
+		end,
+		can_place_entity=function(request)
+			checks=checks+1
+			return not obstructed or request.position.x~=10.5
+		end,
+	}
+	local before,static={},{}
+	for index=1,201 do
+		local drill={name="entity-ghost",inner_name="miner",position={x=index+.5,y=20.5},direction=N}
+		before[index]=drill;static[drill]=true
+	end
+	local inlet={name="entity-ghost",inner_name="belt",position={.5,.5},direction=N}
+	local pipe={name="entity-ghost",inner_name="pipe",position={11,17}}
+	before[202]=inlet;before[203]=pipe;static[inlet]=true;static[pipe]=true
+	local feed={name="entity-ghost",inner_name="belt",position={-.5,.5},direction=E}
+	local tail={name="entity-ghost",inner_name="belt",position={310.5,10.5},direction=W}
+	local plan={surface=live_surface,player_index=1,output_basis={static_specs=static},renderings={},revision=0}
+	local function redraw(output)
+		local prep=reloaded.prepare_output(nil,before,{},100)
+		local previous_scans=scans
+		prep=reloaded.prepare_output(prep,before,output,120)
+		assert(scans==previous_scans,"output staging captured stale world neighbors")
+		plan.specs={}
+		for _,list in ipairs{before,output,{tail}} do
+			for _,piece in ipairs(list) do plan.specs[#plan.specs+1]=piece end
+		end
+		plan.revision=plan.revision+1
+		local task=reloaded.begin(plan,{},prep)
+		task.retained_prefix=0
+		local layers,retained,prefix
+		local steps=0
+		repeat
+			layers,retained,prefix=reloaded.step(plan,task,32)
+			steps=steps+1
+		until layers
+		assert(scans==previous_scans+1,"a staged render must query live neighbors exactly once")
+		plan.renderings=layers
+		return steps,prefix,retained
+	end
+	local cold=redraw({feed})
+	assert(plan.renderings[202].sprite=="mpp-preview-belt-west_to_north-1")
+	local warm,prefix,retained=redraw({feed})
+	assert(warm<cold and prefix==#plan.renderings and not next(retained),"unchanged drill layers still pay the full redraw budget")
+	assert(checks==2*#plan.specs,"static sprites hid live placement checks")
+	obstructed=true
+	neighbors={{valid=true,name="belt",type="transport-belt",position={-.5,.5},direction=E},
+		{valid=true,name="entity-ghost",ghost_name="belt",ghost_type="transport-belt",type="entity-ghost",position={-.5,.5},direction=W},
+		{valid=true,name="machine",type="assembling-machine",position={10,20},direction=N}}
+	redraw({feed})
+	assert(plan.renderings[202].sprite=="mpp-preview-belt-west_to_north-1","world neighbor replaced a planned belt")
+	assert(plan.renderings[203].sprite=="mpp-preview-pipe-ending_down-1","staged render lost a live fluid port")
+	assert(plan.renderings[10].color==prototypes.utility_constants.building_not_buildable_tint,"staged render lost a new obstruction")
+	redraw({})
+	assert(plan.renderings[202].sprite=="mpp-preview-belt-starting_north-1","last overlapping world neighbor lost priority")
+	neighbors[2]=nil;neighbors[3]=nil
+	plan.renderings[50].destroy()
+	local _,reused=redraw({})
+	assert(reused==49 and plan.renderings[50].valid,"invalid sprite did not terminate the reused prefix")
+	assert(plan.renderings[202].sprite=="mpp-preview-belt-west_to_north-1" and plan.renderings[203].sprite=="mpp-preview-pipe-single-1")
+	cases=cases+10
+end
 -- Both earlier job formats could be saved after processing only the first entity.
 for _,flat in ipairs{false,true} do
 	local legacy=reloaded.begin(draft,{avoid_cliffs_choice=true})

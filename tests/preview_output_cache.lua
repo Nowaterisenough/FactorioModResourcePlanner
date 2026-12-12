@@ -186,6 +186,65 @@ data,state=fixture();state._preview_environment=nil;state._apply_after_preview=t
 cache.begin(state)
 check(not state._preview_environment,"Apply validation performed cache bookkeeping")
 
+local function apply_fixture(revision)
+	local data,state=fixture()
+	state.player.surface=state.surface
+	state._preview_environment=nil
+	state._apply_after_preview=true
+	state.belt_target=data.preview.belt_target
+	data.preview.sprite_renderings={surface=state.surface,revision=revision,area={{-89,-70},{28,96}}}
+	state._preview_specs={{name="entity-ghost",inner_name="belt",position={-85.5,91.5}}}
+	cache.begin(state)
+	return data,state
+end
+data,state=apply_fixture(1)
+local area=state._apply_environment.area
+check(area[1][1]==-89 and area[1][2]==-70 and area[2][1]==47 and area[2][2]==96,"Apply lost the mine or station bounds")
+check(cache.can_build(state,data),"unchanged station outside the default margin triggered a replan")
+do
+	local obstacles=require("mpp.obstacles")
+	local entity_bounds=obstacles.entity_bounds
+	local probes=0
+	obstacles.entity_bounds=function(...)
+		probes=probes+1
+		return entity_bounds(...)
+	end
+	local original=state._preview_specs
+	local specs={}
+	state._preview_specs=specs
+	prototypes.entity.long={tile_width=4,tile_height=1,has_flag=function() return false end,
+		collision_box={left_top={x=-1.9,y=-.4},right_bottom={x=1.9,y=.4}}}
+	for index=1,400 do
+		specs[index]={name="entity-ghost",inner_name="long",direction=index%2==0 and 4 or 0,
+			position={x=index%90-70.5,y=(index*3)%80-30.5}}
+	end
+	check(cache.can_build(state,data) and probes==4,"bounds checks should use two extrema per rotation")
+	specs[27].position={x=46,y=10}
+	check(not cache.can_build(state,data),"east edge missed an overhanging footprint")
+	specs[27].direction=4
+	check(cache.can_build(state,data),"rotated narrow side used horizontal bounds")
+	specs[27].position={x=0,y=-69}
+	check(not cache.can_build(state,data),"north edge missed a rotated footprint")
+	state._preview_specs={{name="tile-ghost",position={46,95}}}
+	check(cache.can_build(state,data),"a tile ending exactly on the boundary was rejected")
+	state._preview_specs[1].position={46,96}
+	check(not cache.can_build(state,data),"landfill beyond the captured area was accepted")
+	state._preview_specs=original
+	obstacles.entity_bounds=entity_bounds
+end
+local distant=entity("container",{object=true})
+distant.position={x=-85.5,y=91.5}
+distant.bounding_box={left_top={x=-85.9,y=91.1},right_bottom={x=-85.1,y=91.9}}
+entities={distant}
+check(not cache.can_build(state,data),"changed station surroundings bypassed revalidation")
+entities={}
+state._preview_specs[1].position={-95.5,91.5}
+check(not cache.can_build(state,data),"new route outside the snapshot was accepted")
+data,state=apply_fixture(0)
+check(not cache.can_build(state,data),"stale render bounds extended the Apply snapshot")
+data,state=apply_fixture(nil)
+check(not cache.can_build(state,data),"legacy render bounds extended the Apply snapshot")
+
 data,state,ore=fixture()
 state._preview_environment=nil
 state._resource_positions={x={5},y={6}}

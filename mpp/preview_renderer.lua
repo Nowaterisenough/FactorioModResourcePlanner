@@ -1,5 +1,6 @@
 local util = require("mpp.mpp_util")
 local obstacles = require("mpp.obstacles")
+local preview_bounds = require("mpp.preview_bounds")
 local renderer = {}
 local N,E,S,W,ROTATION = defines.direction.north,defines.direction.east,defines.direction.south,defines.direction.west,16
 local names={[2]="northeast",[6]="southeast",[10]="southwest",[14]="northwest",[N]="north",[E]="east",[S]="south",[W]="west"}
@@ -21,10 +22,10 @@ end
 
 local function flat_at(grid,x,y) return grid[key(x,y)] end
 
-local function grid_set(grid,x,y,value)
+local function grid_set(grid,x,y,value,only_empty)
 	local row=grid[y]
 	if not row then row={};grid[y]=row end
-	row[x]=value
+	if not only_empty or not row[x] then row[x]=value end
 end
 
 local function topology_shape(shapes,kind,direction,endpoint)
@@ -132,71 +133,48 @@ local function artwork(spec,tile,variant)
 	return result
 end
 
--- For a fixed prototype and rotation, snapping is monotone on each axis.
--- The two extreme positions give the exact union bounds for the whole group.
-local function preview_areas(specs,check_obstacles,first,last)
+local function add_topology(job,shape,x,y,direction,kind,mirror,only_empty)
+	if not shape then return end
+	direction=direction or N
+	local nodes,ports,shapes=job.nodes,job.ports,job.shapes
+	grid_set(nodes,x,y,topology_shape(shapes,shape.type,direction,kind),only_empty)
+	if shape.type=="splitter" then
+		local delta=util.direction_coord[direction]
+		local belt=topology_shape(shapes,"transport-belt",direction)
+		grid_set(nodes,x-delta.y/2,y+delta.x/2,belt,only_empty)
+		grid_set(nodes,x+delta.y/2,y-delta.x/2,belt,only_empty)
+	end
+	for _,port in ipairs(shape.ports[direction] or {}) do
+		local px,py,facing=port.x,port.y,port.facing
+		if mirror then
+			if direction==N or direction==S then px=-px; facing=(-facing)%ROTATION
+			else py=-py; facing=(S-facing)%ROTATION end
+		end
+		local connections=grid_at(ports,x+px,y+py)
+		if not connections then connections={};grid_set(ports,x+px,y+py,connections) end
+		connections[facing]=true
+	end
+end
+
+local function preview_areas(specs,check_obstacles,first,last,planned)
 	local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
-	local groups={}
+	local groups=check_obstacles and {}
 	for i=first or 1,last or #specs do
 		local spec=specs[i]
 		local x,y=position(spec.position)
 		x1,y1,x2,y2=math.min(x1,x),math.min(y1,y),math.max(x2,x),math.max(y2,y)
-		if check_obstacles and spec.name=="entity-ghost" and not spec.preview_existing and not spec.preview_blocked then
-			local name,direction=spec.inner_name,spec.direction or N
-			local rotations=groups[name]
-			if not rotations then rotations={};groups[name]=rotations end
-			local bounds=rotations[direction]
-			if bounds then
-				if x<bounds[1] then bounds[1]=x elseif x>bounds[3] then bounds[3]=x end
-				if y<bounds[2] then bounds[2]=y elseif y>bounds[4] then bounds[4]=y end
-			else
-				rotations[direction]={x,y,x,y}
-			end
+		if planned and spec.name=="entity-ghost" then
+			add_topology(planned,entity_shape(spec.inner_name),x,y,spec.direction,spec.type,spec.mirror)
+		end
+		if groups and spec.name=="entity-ghost" and not spec.preview_existing and not spec.preview_blocked then
+			preview_bounds.include(groups,spec,x,y)
 		end
 	end
 	local neighbor_area=x1~=math.huge and {{x1-4,y1-4},{x2+4,y2+4}} or nil
-	x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
-	for name,rotations in pairs(groups) do
-		for direction,b in pairs(rotations) do
-			local left,top,right,bottom=obstacles.entity_bounds(name,b[1],b[2],direction)
-			if b[3]~=b[1] or b[4]~=b[2] then
-				local _,_,r,d=obstacles.entity_bounds(name,b[3],b[4],direction)
-				right,bottom=r,d
-			end
-			x1,y1=math.min(x1,left),math.min(y1,top)
-			x2,y2=math.max(x2,right),math.max(y2,bottom)
-		end
-	end
-	return neighbor_area,x1~=math.huge and {{x1,y1},{x2,y2}} or nil
+	return neighbor_area,groups and preview_bounds.area(groups)
 end
 
 local function topology(draft,neighbor_area,job,first,last)
-	local nodes,ports,shapes=job.nodes,job.ports,job.shapes
-	local function add(name,pos,direction,kind,mirror)
-		local shape=entity_shape(name)
-		if not shape then return end
-		local x,y=position(pos)
-		direction=direction or N
-		-- Intern shapes within this job only. Sharing module-local tables with
-		-- persistent jobs would change storage aliasing after a multiplayer join.
-		grid_set(nodes,x,y,topology_shape(shapes,shape.type,direction,kind))
-		if shape.type=="splitter" then
-			local delta=util.direction_coord[direction]
-			for _,sign in ipairs{-1,1} do
-				grid_set(nodes,x+delta.y*sign/2,y-delta.x*sign/2,topology_shape(shapes,"transport-belt",direction))
-			end
-		end
-		for _,port in ipairs(shape.ports[direction] or {}) do
-			local px,py,facing=port.x,port.y,port.facing
-			if mirror then
-				if direction==N or direction==S then px=-px; facing=(-facing)%ROTATION
-				else py=-py; facing=(S-facing)%ROTATION end
-			end
-			local connections=grid_at(ports,x+px,y+py)
-			if not connections then connections={};grid_set(ports,x+px,y+py,connections) end
-			connections[facing]=true
-		end
-	end
 	if neighbor_area then
 		job.neighbors=draft.surface.find_entities_filtered{area=neighbor_area,
 			type={"transport-belt","underground-belt","splitter","pipe","pipe-to-ground","heat-pipe",
@@ -207,11 +185,15 @@ local function topology(draft,neighbor_area,job,first,last)
 		local start=job.neighbor_index or 1
 		local finish=math.min(#neighbors,start+(last-first))
 		for i=start,finish do
-			local entity=neighbors[i]
+			local entity=neighbors[job.planned_first and #neighbors-i+1 or i]
 			if entity.valid then
 				local ghost=entity.type=="entity-ghost"
-				local kind=(ghost and entity.ghost_type or entity.type)=="underground-belt" and entity.belt_to_ground_type or nil
-				add(ghost and entity.ghost_name or entity.name,entity.position,entity.direction,kind,entity.mirroring)
+				local shape=entity_shape(ghost and entity.ghost_name or entity.name)
+				if shape then
+					local kind=shape.type=="underground-belt" and entity.belt_to_ground_type or nil
+					local x,y=position(entity.position)
+					add_topology(job,shape,x,y,entity.direction,kind,entity.mirroring,job.planned_first)
+				end
 			end
 		end
 		if finish<#neighbors then job.neighbor_index=finish+1;return false end
@@ -219,9 +201,12 @@ local function topology(draft,neighbor_area,job,first,last)
 	end
 	for i=first,math.min(last,#draft.specs) do
 		local spec=draft.specs[i]
-		if spec.name=="entity-ghost" then add(spec.inner_name,spec.position,spec.direction,spec.type,spec.mirror) end
+		if spec.name=="entity-ghost" then
+			local x,y=position(spec.position)
+			add_topology(job,entity_shape(spec.inner_name),x,y,spec.direction,spec.type,spec.mirror)
+		end
 	end
-	return nodes,ports
+	return true
 end
 
 function renderer.variant(spec,nodes,ports,lookup)
@@ -265,14 +250,35 @@ function renderer.variant(spec,nodes,ports,lookup)
 	return name
 end
 
-function renderer.begin(draft,choices)
-	local prep={nodes={},ports={},shapes={}}
-	local obstacle_area
-	if #draft.specs<=192 then
-		local area
+local function prepare_specs(prep,specs,first,last)
+	if first>last then return end
+	local area=preview_areas(specs,false,first,last,prep.planned_first and prep)
+	local bounds=prep.neighbor_area
+	if not bounds then prep.neighbor_area=area else
+		for axis=1,2 do
+			bounds[1][axis]=math.min(bounds[1][axis],area[1][axis])
+			bounds[2][axis]=math.max(bounds[2][axis],area[2][axis])
+		end
+	end
+end
+
+function renderer.prepare_output(prep,before,output,limit)
+	prep=prep or {nodes={},ports={},shapes={},bounds_index=1,planned_first=true}
+	local first=prep.bounds_index
+	local last=math.min(first+limit-1,#before+#output)
+	prepare_specs(prep,before,first,math.min(last,#before))
+	prepare_specs(prep,output,math.max(1,first-#before),last-#before)
+	prep.bounds_index=last+1
+	return prep
+end
+
+function renderer.begin(draft,choices,prepared)
+	local prep=prepared or {nodes={},ports={},shapes={}}
+	local area,obstacle_area
+	if not prepared and #draft.specs<=192 then
 		area,obstacle_area=preview_areas(draft.specs,obstacles.active(choices))
 		topology(draft,area,prep,1,math.huge)
-	else prep.bounds_index=1 end
+	elseif not prepared then prep.bounds_index=1;prep.planned_first=true end
 	local objects={}
 	-- Handles and their metadata must survive save/load and multiplayer joins together.
 	local previous=draft.sprite_renderings
@@ -287,7 +293,8 @@ function renderer.begin(draft,choices)
 	local allowed_key,blocked_key=color_key(allowed),color_key(blocked)
 	return {nodes=prep.nodes,ports=prep.ports,prep=prep.bounds_index and prep,objects=objects,reusable=reusable,entries=entries,retained=retained,
 		records={},previous_records=reusable and previous.records,styles=styles,previous_styles=previous_styles,allowed=allowed,blocked=blocked,
-		allowed_key=allowed_key,blocked_key=blocked_key,choices=choices,obstacle_area=obstacle_area,next_spec=1}
+		allowed_key=allowed_key,blocked_key=blocked_key,choices=choices,obstacle_area=obstacle_area,next_spec=1,
+		area=area,revision=draft.revision}
 end
 
 -- The job contains plain tables and LuaRenderObjects only, so interrupted
@@ -299,20 +306,17 @@ function renderer.step(draft,job,limit)
 		if prep.bounds_index then
 			local first=prep.bounds_index
 			local last=math.min(#draft.specs,first+size-1)
-			local area=preview_areas(draft.specs,false,first,last)
-			local bounds=prep.neighbor_area
-			if not bounds then prep.neighbor_area=area else
-				for n=1,2 do bounds[1][n]=math.min(bounds[1][n],area[1][n]);bounds[2][n]=math.max(bounds[2][n],area[2][n]) end
-			end
+			prepare_specs(prep,draft.specs,first,last)
 			if last<#draft.specs then prep.bounds_index=last+1;return end
-			prep.bounds_index=nil;prep.topology_index=1
+			job.area=prep.neighbor_area
+			prep.bounds_index=nil;prep.topology_index=prep.planned_first and #draft.specs+1 or 1
 			if obstacles.active(job.choices) then
 				local check={};for k,v in pairs(job.choices) do check[k]=v end
 				check.surface=draft.surface;check._route_chunks={};job.obstacles=check
 			end
 		end
 		local first=prep.topology_index
-		local last=math.min(first+size-1,#draft.specs)
+		local last=first+size-1
 		local done=topology(draft,prep.neighbor_area,prep,first,last)
 		prep.neighbor_area=nil
 		if not done then return end
@@ -341,6 +345,15 @@ function renderer.step(draft,job,limit)
 	local selected_obstacles=job.selected_obstacles
 	local force=player.force
 	local can_place_entity=draft.surface.can_place_entity
+	local prefix=job.retained_prefix
+	local previous_objects=prefix and draft.renderings
+	local function retain(entry)
+		if previous_objects and #objects==prefix and previous_objects[prefix+1]==entry[1] then
+			prefix=prefix+1
+		else
+			retained[entry[2]]=true
+		end
+	end
 	local function draw(style,pos,tint)
 		local stored=styles[style.key]
 		if not stored then
@@ -365,7 +378,7 @@ function renderer.step(draft,job,limit)
 			end
 			if entry[4]~=x or entry[5]~=y then object.target=pos end
 			if entry[6]~=color then object.color=tint end
-			retained[entry[2]]=true
+			retain(entry)
 			entry[3],entry[4],entry[5],entry[6]=style,x,y,color
 		else
 			-- Reuse the ordered prefix only, so replacing an invalid handle preserves layer order.
@@ -386,8 +399,7 @@ function renderer.step(draft,job,limit)
 		local x,y=position(spec.position)
 		local pos=spec.position.x and spec.position or {x=x,y=y}
 		local tile=spec.name=="tile-ghost"
-		local shape=not tile and entity_shape(spec.inner_name)
-		spent=spent+(shape and shape.type=="mining-drill" and 5 or 1)
+		spent=spent+1
 		local variant=tile and "north" or renderer.variant(spec,nodes,ports,grid_at)
 		local tint=spec.preview_blocked and blocked or allowed
 		if not tile and not spec.preview_blocked and not spec.preview_existing
@@ -403,11 +415,12 @@ function renderer.step(draft,job,limit)
 			for j=start,old.last do if not reusable[j][1].valid then valid=false;break end end
 			if valid then
 				for j=start,old.last do
-					local entry=reusable[j];entries[j]=entry;objects[#objects+1]=entry[1];retained[entry[2]]=true
+					local entry=reusable[j];retain(entry);entries[j]=entry;objects[#objects+1]=entry[1]
 				end
 				job.records[i]=old;goto next_spec
 			end
 		end
+		if not tile and entity_shape(spec.inner_name).type=="mining-drill" then spent=spent+4 end
 		local layers=artwork(spec,tile,variant)
 		local target=tile and {x+0.5,y+0.5} or pos
 		if layers.rectangle then
@@ -421,6 +434,7 @@ function renderer.step(draft,job,limit)
 		::next_spec::
 	end
 	job.reusable=reusable
+	job.retained_prefix=prefix
 	job.next_spec=last+1
 	if last<#draft.specs then return end
 	local labels={}
@@ -443,8 +457,9 @@ function renderer.step(draft,job,limit)
 			labels[#labels+1]={x=x,y=y}
 		end
 	end
-	draft.sprite_renderings={surface=draft.surface,player_index=draft.player_index,entries=entries,styles=styles,records=job.records}
-	return objects,retained
+	draft.sprite_renderings={surface=draft.surface,player_index=draft.player_index,entries=entries,styles=styles,records=job.records,
+		area=job.area,revision=job.revision}
+	return objects,retained,prefix
 end
 
 function renderer.render(draft,choices)

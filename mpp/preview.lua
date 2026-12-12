@@ -12,19 +12,30 @@ local forced_build = require("mpp.forced_build")
 local preview = {}
 local render,finish_render
 
-local function destroy(objects,retained)
+local function destroy(objects)
 	for _, object in pairs(objects or {}) do
+		if object.valid then object.destroy() end
+	end
+end
+
+local function destroy_batch(objects,retained,first)
+	local last=math.min(#objects,first+255)
+	for index=first,last do
+		local object=objects[index]
 		if object.valid and not (retained and retained[object.id]) then object.destroy() end
 	end
+	return last+1
 end
 
 -- Detached handles never participate in a later reuse pass. Reclaim them in
 -- bounded batches, including when an unfinished preview is superseded.
-local function retire(objects,retained)
-	if not objects or #objects<=256 then destroy(objects,retained);return end
+local function retire(objects,retained,prefix)
+	local first=(prefix or 0)+1
+	if not objects or first>#objects then return end
+	if #objects-first<256 then destroy_batch(objects,retained,first);return end
 	storage.preview_cleanup=storage.preview_cleanup or {}
 	local jobs=storage.preview_cleanup
-	jobs[#jobs+1]={objects=objects,retained=retained,index=1}
+	jobs[#jobs+1]={objects=objects,retained=retained,index=first}
 	script.on_event(defines.events.on_tick,task_runner_handler)
 end
 
@@ -32,13 +43,8 @@ local function cleanup_step()
 	local jobs=storage.preview_cleanup
 	if not jobs then return end
 	local job=jobs[1]
-	local last=math.min(#job.objects,job.index+255)
-	for i=job.index,last do
-		local object=job.objects[i]
-		if object.valid and not (job.retained and job.retained[object.id]) then object.destroy() end
-	end
-	job.index=last+1
-	if last==#job.objects then table.remove(jobs,1);if #jobs==0 then storage.preview_cleanup=nil end end
+	job.index=destroy_batch(job.objects,job.retained,job.index)
+	if job.index>#job.objects then table.remove(jobs,1);if #jobs==0 then storage.preview_cleanup=nil end end
 end
 
 local function cancel_render(draft)
@@ -50,7 +56,7 @@ local function cancel_render(draft)
 	-- Old handles may have been reused; keep them until the next redraw, but
 	-- immediately remove newly allocated layers from an abandoned revision.
 	if draft.sprite_renderings then draft.sprite_renderings.records=nil end
-	retire(draft.render_job.objects,draft.render_job.retained)
+	retire(draft.render_job.objects,draft.render_job.retained,draft.render_job.retained_prefix)
 	draft.render_job=nil
 end
 
@@ -285,7 +291,7 @@ function preview.tick()
 			local job=draft.render_job
 			local objects,retained=preview_renderer.step(draft,job,192)
 			if objects then
-				retire(draft.renderings,retained);draft.renderings=objects
+				retire(draft.renderings,retained,job.retained_prefix);draft.renderings=objects
 				draft.render_job=nil;draft.ready=job.ready
 				finish_render(data,draft,job.state)
 			end
@@ -374,7 +380,9 @@ end
 render = function(data,draft,state)
 	cancel_render(draft)
 	if #(draft.specs or {})>192 then
-		local job=preview_renderer.begin(draft,data.choices)
+		local job=preview_renderer.begin(draft,data.choices,state and not draft.error and state._render_prep)
+		if state then state._render_prep=nil end
+		job.retained_prefix=0
 		job.ready=draft.ready;job.state=state
 		draft.ready=false;draft.render_job=job
 		preview.update_gui(data)

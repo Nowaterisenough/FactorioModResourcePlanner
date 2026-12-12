@@ -1,10 +1,12 @@
 local util = require("mpp.mpp_util")
 local terrain = require("mpp.terrain")
 local obstacles = require("mpp.obstacles")
+local bounds = require("mpp.preview_bounds")
 local planner = require("mpp.belt_planner")
 local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
+local renderer=require("mpp.preview_renderer")
 local cache = {}
 local geometry_revision = 39 -- Includes the 864-tile Raynquist 32-to-32.
 
@@ -88,6 +90,14 @@ local function environment(state,data,positions)
 	if state._apply_after_preview and state.belt_target then
 		local p=state.belt_target.position
 		area={{math.min(c.x1,p.x)-margin,math.min(c.y1,p.y)-margin},{math.max(c.x2,p.x)+margin,math.max(c.y2,p.y)+margin}}
+		local rendered=data.preview.sprite_renderings
+		if rendered and rendered.area and rendered.surface==state.surface and rendered.revision==state.preview_revision
+			and rendered.revision==data.preview.revision then
+			for axis=1,2 do
+				area[1][axis]=math.min(area[1][axis],rendered.area[1][axis])
+				area[2][axis]=math.max(area[2][axis],rendered.area[2][axis])
+			end
+		end
 	end
 	local resources=positions or {x={},y={}}
 	resources.entities,resources.amounts=state.resources,{}
@@ -121,14 +131,19 @@ function cache.can_build(state,data)
 	if not env or state.player.surface~=state.surface or state.requires_fluid and not state.player.force.mining_with_fluid
 		or (state._obstacle_skipped or 0)>0 or not equal(env.choices,options(data.choices))
 		or not resources_match(env.resources) or not equal(env.world,world(state,env.area,env.choices)) then return false end
+	local groups,lower,upper={},env.area[1],env.area[2]
 	for _,spec in ipairs(state._preview_specs) do
-		local p=spec.position
-		local x,y=p.x or p[1],p.y or p[2]
-		local x1,y1,x2,y2=x,y,x+1,y+1
-		if spec.name=="entity-ghost" then x1,y1,x2,y2=obstacles.entity_bounds(spec.inner_name,x,y,spec.direction) end
-		if x1<env.area[1][1] or y1<env.area[1][2] or x2>env.area[2][1] or y2>env.area[2][2] then return false end
+		local pos=spec.position
+		local column,row=pos.x or pos[1],pos.y or pos[2]
+		if spec.name=="entity-ghost" then
+			bounds.include(groups,spec,column,row)
+		elseif column<lower[1] or row<lower[2] or column+1>upper[1] or row+1>upper[2] then
+			return false
+		end
 	end
-	return true
+	local area=bounds.area(groups)
+	return not area or area[1][1]>=lower[1] and area[1][2]>=lower[2]
+		and area[2][1]<=upper[1] and area[2][2]<=upper[2]
 end
 
 function cache.capture(state)
@@ -251,7 +266,12 @@ function cache.refresh(state)
 		if #routes>work.budget then return true end
 	end
 	if state._output_work then
-		if not work.step(state._output_work) then return true end
+		if not work.step(state._output_work) then
+			if not state.preview_error then
+				state._render_prep=renderer.prepare_output(state._render_prep,basis.before,state._output_work.state._preview_specs,work.budget*4)
+			end
+			return true
+		end
 		state._preview_specs=state._output_work.state._preview_specs
 		state._output_work=nil
 	end
