@@ -68,6 +68,126 @@ for _,legacy in ipairs{false,true} do
 	assert(outer==125 and inner==45 and state.grid[-1][1].neighbors_amount==20,"partial grid changed drill coverage or yield")
 end
 
+do
+	local builder=require("mpp.builder")
+	local planner=require("mpp.belt_planner")
+	local original_builder,original_landfill=builder.create_entity_builder,planner.place_landfill
+	local fills=0
+	builder.create_entity_builder=function(state,options)
+		assert(options.diagnostic and options.do_deconstruction)
+		return function(spec)
+			assert(spec.index==#state._preview_specs,"connection order changed across batches")
+			state._preview_specs[#state._preview_specs+1]=spec
+		end
+	end
+	planner.place_landfill=function(state,connections)
+		assert(#state._preview_specs==#connections+1,"landfill ran before all connections")
+		fills=fills+1
+		state._preview_specs[#state._preview_specs+1]={name="tile-ghost"}
+	end
+	for _,count in ipairs{0,1,255,256,257,512,513} do
+		local state={preview_only=true,_apply_after_preview=true,performance_scaling=.5,
+			_preview_specs={{name="miner"}},builder_belt_connections={}}
+		for index=1,count do state.builder_belt_connections[index]={index=index} end
+		local before=fills
+		for batch=1,math.max(1,math.ceil(count/256)) do
+			local result=layout:placement_belt_connections(state)
+			if batch*256<count then
+				assert(result==true and #state._preview_specs==batch*256+1 and fills==before,"Apply validation exceeded its budget")
+				state=table.deepcopy(state)
+			else
+				assert(result=="placement_poles" and not state._connection_index and fills==before+1)
+				assert(state._output_preview_range[1]==2 and state._output_preview_range[2]==count+2,"incomplete connection range")
+			end
+		end
+	end
+	do
+		local initial={{-900,-900},{900,900}}
+		local state={preview_only=true,_apply_after_preview=true,performance_scaling=.01,
+			_preview_specs={{name="miner"}},builder_belt_connections={},_belt_search_area=initial,
+			remove_entities_choice=false,direction_choice="west",coords={gx=0,gy=0,tw=250,th=20}}
+		prototypes.entity.belt={tile_width=1,tile_height=1,has_flag=function() return false end,
+			collision_box={left_top={x=-.4,y=-.4},right_bottom={x=.4,y=.4}}}
+		for index=1,10 do
+			state.builder_belt_connections[index]={name="belt",grid_x=index<=5 and index or index+200,grid_y=8}
+		end
+		builder.create_entity_builder=function(job)
+			return function(piece)
+				local area=job._belt_search_area
+				assert(area[2][1]-area[1][1]<12 and area[1][1]<piece.grid_x-1 and area[2][1]>piece.grid_x,
+					"connection scan missed its batch or included distant belts")
+				job._preview_specs[#job._preview_specs+1]=piece
+			end
+		end
+		assert(layout:placement_belt_connections(state)==true and state._belt_search_area==initial)
+		assert(layout:placement_belt_connections(state)=="placement_poles" and state._belt_search_area==initial)
+	end
+	builder.create_entity_builder=function(state)
+		return function(spec)
+			state.placed=state.placed+1
+			assert(state.placed==spec.index,"belt batch skipped or duplicated a placement")
+		end
+	end
+	for _,mode in ipairs{"preview","validate","build"} do
+		local state={preview_only=mode~="build",_apply_after_preview=mode=="validate",performance_scaling=.5,
+			placed=0,builder_belts={}}
+		for index=1,1025 do state.builder_belts[index]={index=index} end
+		if mode~="preview" then
+			assert(layout:placement_belts(state)==true and state.placed==512)
+			state=table.deepcopy(state)
+			assert(layout:placement_belts(state)==true and state.placed==1024)
+		end
+		assert(layout:placement_belts(state)=="placement_belt_connections" and state.placed==1025 and not state._internal_belt_index)
+	end
+	builder.create_entity_builder,planner.place_landfill=original_builder,original_landfill
+end
+
+local util=require("mpp.mpp_util")
+for _,direction in ipairs{"north","east","south","west"} do
+	local coords={gx=-800.5,gy=-67.25,tw=900,th=60}
+	local state={player={force={}},coords=coords,direction_choice=direction,remove_trees_choice=true,
+		remove_entities_choice=false,builder_belts={},surface={},preview_only=true}
+	for index=1,256 do state.builder_belts[index]={grid_x=index*3,grid_y=10} end
+	state.builder_belts[1].extent_w=1.5
+	state.builder_belts[128].extent_h=2
+	local function tree(column,row)
+		local world_x,world_y=util.revert_ex(coords.gx,coords.gy,direction,column,row,coords.tw,coords.th)
+		local entity={type="tree",valid=true,x=world_x,y=world_y,prototype={type="tree",collision_mask={layers={player=true}}}}
+		entity.to_be_deconstructed=function() return entity.ordered end
+		entity.order_deconstruction=function() entity.ordered=true end
+		return entity
+	end
+	local first,last,gap=tree(1.75,10),tree(384,11.75),tree(7.5,10)
+	local entities={}
+	local scans,checks=0,0
+	state.surface.find_entities_filtered=function(query)
+		if query.invert then
+			assert(query.limit==1 and not query.force)
+			scans=scans+1
+		else
+			assert(query.force[1]==state.player.force and query.force[2]=="neutral")
+			checks=checks+1
+		end
+		local matches={}
+		local low,high=query.area.left_top,query.area.right_bottom
+		for _,entity in ipairs(entities) do
+			if low.x<entity.x and entity.x<high.x and low.y<entity.y and entity.y<high.y then
+				matches[#matches+1]=entity
+				if #matches==query.limit then break end
+			end
+		end
+		return matches
+	end
+	assert(layout:deconstruct_layout(state)=="placement_miners" and scans==0 and checks==0)
+	state.preview_only=false
+	assert(layout:deconstruct_layout(state)=="placement_miners" and scans==2 and checks==0,"empty land scanned per belt")
+	entities={last,gap,first}
+	layout:deconstruct_layout(state)
+	assert(scans==4 and checks==128 and not gap.ordered,"demolition escaped the actual footprints")
+	assert(#state._deconstruction_orders==2 and state._deconstruction_orders[1]==first and state._deconstruction_orders[2]==last,
+		"rotated footprint or demolition order changed")
+end
+
 -- A 13x13 mining area allows three rows of three 5x5 drills to share one ore tile.
 local capacity_rows=require("layouts.capacity_rows")
 for _,direction in ipairs{"north","south","east","west"} do

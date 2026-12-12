@@ -1260,6 +1260,31 @@ do
 	cases=cases+6
 end
 
+do
+	local spec=fixture("north",1)
+	local state=assert(planner.create_state(spec,target(spec,-12,5,W),{}))
+	state.preview_only=true
+	state._preview_specs={}
+	local terrain=require("mpp.terrain")
+	local original=terrain.deconstruct
+	local footprints={}
+	terrain.deconstruct=function(_,area) footprints[#footprints+1]=area end
+	local function belt(column)
+		return {name="transport-belt",grid_x=column,grid_y=2,direction=W}
+	end
+	local prepare=builder.create_entity_builder(state,{do_deconstruction=true})
+	prepare(belt(3));prepare(belt(4))
+	assert(#footprints==0 and #state._preview_specs==2,"preview generated a demolition request")
+	local first,second=state._preview_specs[1].position,state._preview_specs[2].position
+	assert(first~=second and first.y~=second.y,"placement probes changed a previous ghost position")
+	state.preview_only=false
+	local build=builder.create_entity_builder(state,{do_deconstruction=true})
+	build(belt(3));build(belt(4))
+	terrain.deconstruct=original
+	assert(#footprints==2 and footprints[1].left_top.y~=footprints[2].left_top.y,"construction lost a demolition footprint")
+	cases=cases+3
+end
+
 -- Query only hazardous tiles, but preserve exact route footprints, ordering,
 -- cover choices and undo ownership, including rotated multicell entities.
 do

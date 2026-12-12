@@ -193,6 +193,25 @@ do
  assert(#obstacles.get(output).boxes==0,"explicit output routing no longer ignores its own mine")
  storage.players[1]=nil;cases=cases+2
 end
+do
+ local first=entity(near,"entity-ghost",931)
+ local second=entity(sliver,"entity-ghost",932)
+ local previous=entity(near,"entity-ghost",933)
+ local state={_from_preview=true,_collected_ghosts={first}}
+ local owned=obstacles.ignored_entities(state)
+ assert(owned[931] and not owned[932],"construction did not index its first ghost")
+ state._collected_ghosts[2]=second
+ assert(obstacles.ignored_entities(state)==owned and owned[932],"appending a ghost rebuilt or missed the ownership index")
+ state._collected_ghosts[2]=nil
+ assert(not obstacles.ignored_entities(state)[932],"truncating a build retained discarded ownership")
+ state._collected_ghosts={second}
+ owned=obstacles.ignored_entities(state)
+ assert(owned[932] and not owned[931],"replacing a build retained the old ghost")
+ state._previous_state={_collected_ghosts={previous}}
+ local extension=obstacles.ignored_entities(state)
+ assert(extension[932] and extension[933] and not owned[933],"an extension polluted the current build's ownership")
+ cases=cases+5
+end
 -- Force placement can defer entity conflicts to the engine, but never makes
 -- forbidden terrain passable (even if a matching ghost already sits there).
 do

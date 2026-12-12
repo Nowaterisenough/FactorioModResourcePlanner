@@ -94,6 +94,7 @@ function builder.create_entity_builder(state, opts)
 	local _player = state.player
 	local _force = _player.force
 	local _build_check_type = defines.build_check_type.blueprint_ghost
+	local probe={}
 	
 	return function(ghost, check_allowed)
 		-- Validation and construction can share the planned placement lists.
@@ -112,10 +113,11 @@ function builder.create_entity_builder(state, opts)
 		---@diagnostic disable-next-line: assign-type-mismatch
 		ghost.position = position
 		ghost.direction=direction_conv[ghost.direction or defines.direction.north]
-		local shared=obstacles.shared_entity(state,ghost.inner_name,{x=position[1],y=position[2]},ghost.direction,ghost.quality)
+		probe.x,probe.y=position[1],position[2]
+		local shared=obstacles.shared_entity(state,ghost.inner_name,probe,ghost.direction,ghost.quality)
 		ghost.preview_existing=shared~=nil or nil
-		if not shared and not (state.preview_only and checked_tick and checked_tick==game.tick) and not can_place(ghost.inner_name,
-			{x=position[1],y=position[2]},ghost.direction) then
+		if not shared and not (state.preview_only and checked_tick and checked_tick==game.tick)
+			and not can_place(ghost.inner_name,probe,ghost.direction) then
 			state._obstacle_skipped = (state._obstacle_skipped or 0) + 1
 			if not (opts.diagnostic and state.preview_only) then return end
 			ghost.preview_blocked=true
@@ -147,9 +149,8 @@ function builder.create_entity_builder(state, opts)
 			return
 		end
 		
-		if opts.do_deconstruction and not shared then
-			terrain.deconstruct(state, obstacles.entity_box(ghost.inner_name,
-				{x=position[1], y=position[2]}, ghost.direction))
+		if opts.do_deconstruction and not state.preview_only and not shared then
+			terrain.deconstruct(state,obstacles.entity_box(ghost.inner_name,probe,ghost.direction))
 		end
 
 		local result

@@ -13,6 +13,7 @@ local belt_planner = require("mpp.belt_planner")
 local beacons = require("mpp.beacons")
 local belt_capacity = require("mpp.belt_capacity")
 local output_cache = require("mpp.preview_output_cache")
+local construction = require("mpp.preview_construction")
 local coord_convert, coord_revert = mpp_util.coord_convert, mpp_util.coord_revert
 local internal_revert, internal_convert = mpp_util.internal_revert, mpp_util.internal_convert
 local miner_direction, opposite = mpp_util.miner_direction, mpp_util.opposite
@@ -1714,29 +1715,35 @@ function layout:refresh_output(state)
 	return output_cache.refresh(state)
 end
 
+local function deconstruction_area(state,objects,first,last)
+	local left,top,right,bottom=math.huge,math.huge,-math.huge,-math.huge
+	for index=first,last do
+		local object=objects[index]
+		local width=object.extent_w or object.radius or 0.5
+		local height=object.extent_h or width
+		left,top=min(left,object.grid_x-width),min(top,object.grid_y-height)
+		right,bottom=max(right,object.grid_x+width),max(bottom,object.grid_y+height)
+	end
+	local coords=state.coords
+	local x1,y1=mpp_util.revert_ex(coords.gx,coords.gy,state.direction_choice,left,top,coords.tw,coords.th)
+	local x2,y2=mpp_util.revert_ex(coords.gx,coords.gy,state.direction_choice,right,bottom,coords.tw,coords.th)
+	return {
+		left_top={x=min(x1,x2),y=min(y1,y2)},
+		right_bottom={x=max(x1,x2),y=max(y1,y2)},
+	}
+end
+
 function layout:deconstruct_layout(state)
-	local c, DIR = state.coords, state.direction_choice
-	local player, surface = state.player, state.surface
 	if state.preview_only then return "placement_miners" end
 	if state._from_preview then base.order_previous_deconstruction(state) end
-
-	for _, t in pairs(self:_get_deconstruction_objects(state)) do
-		for _, object in ipairs(t) do
-			---@cast object GhostSpecification
-			local extent_w = object.extent_w or object.radius or 0.5
-			local extent_h = object.extent_h or extent_w
-
-			local x1, y1 = object.grid_x-extent_w, object.grid_y-extent_h
-			local x2, y2 = object.grid_x+extent_w, object.grid_y+extent_h
-
-			x1, y1 = mpp_util.revert_ex(c.gx, c.gy, DIR, x1, y1, c.tw, c.th)
-			x2, y2 = mpp_util.revert_ex(c.gx, c.gy, DIR, x2, y2, c.tw, c.th)
-
-			terrain.deconstruct(state, {
-				left_top={x=min(x1, x2), y=min(y1, y2)},
-				right_bottom={x=max(x1, x2), y=max(y1, y2)},
-			})
-
+	for _,objects in pairs(self:_get_deconstruction_objects(state)) do
+		for first=1,#objects,128 do
+			local last=min(first+127,#objects)
+			if last-first+1<8 or #obstacles.find_candidates(state.surface,deconstruction_area(state,objects,first,last),1)>0 then
+				for index=first,last do
+					terrain.deconstruct(state,deconstruction_area(state,objects,index,index))
+				end
+			end
 		end
 	end
 
@@ -1794,29 +1801,40 @@ end
 ---@return CallbackState
 function layout:placement_belts(state)
 	local create_entity = builder.create_entity_builder(state)
-
-	for _, belt in ipairs(state.builder_belts or {}) do
-		create_entity(belt)
+	local belts=state.builder_belts or {}
+	local first=state._internal_belt_index or 1
+	local last=#belts
+	if not state.preview_only or state._apply_after_preview then
+		local budget=max(1,floor(1024*(state.performance_scaling or 1)))
+		last=min(last,first+budget-1)
 	end
-
+	for index=first,last do create_entity(belts[index]) end
+	if last<#belts then state._internal_belt_index=last+1;return true end
+	state._internal_belt_index=nil
 	return "placement_belt_connections"
 end
 
 function layout:placement_belt_connections(state)
-	local first=state.preview_only and #state._preview_specs+1
+	local first=state.preview_only and (state._connection_first or #state._preview_specs+1)
 	local create_entity = builder.create_entity_builder(state,{do_deconstruction=true,diagnostic=state.preview_only})
 	local connections=state.builder_belt_connections or {}
 	local next_belt=state._connection_index or 1
+	local previous_area=state._belt_search_area
 	local last=#connections
-	if not state.preview_only then
-		-- Native ghost creation raises build events. Spread long connections over
-		-- ticks while preserving spec order and the one Undo list for this mine.
+	if not state.preview_only or state._apply_after_preview then
 		local budget=max(1,floor(512*(state.performance_scaling or 1)))
 		last=min(last,next_belt+budget-1)
+		if #connections>budget and obstacles.active(state) then
+			construction.search_area({routes=connections},next_belt,last,state)
+		end
 	end
 	for i=next_belt,last do create_entity(connections[i]) end
-	if last<#connections then state._connection_index=last+1;return true end
-	state._connection_index=nil
+	state._belt_search_area=previous_area
+	if last<#connections then
+		state._connection_first,state._connection_index=first,last+1
+		return true
+	end
+	state._connection_first,state._connection_index=nil,nil
 	belt_planner.place_landfill(state,connections)
 	if first then state._output_preview_range={first,#state._preview_specs} end
 	return state.builder_all and "placement_landfill" or "placement_poles"

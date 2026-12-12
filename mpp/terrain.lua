@@ -90,10 +90,7 @@ end
 
 local ignored = {resource=true, character=true, unit=true, corpse=true, ["item-entity"]=true, ["tile-ghost"]=true}
 
-function terrain.deconstruct(state, area)
-	if state.preview_only then return end
-	local player = state.player
-	state._deconstruction_orders = state._deconstruction_orders or {}
+function terrain.owned_ghosts(state)
 	-- Rails and rolling stock share space; demolition would instantly remove our own rail ghosts.
 	local collected=state._collected_ghosts or {}
 	local owned=state._owned_ghost_units
@@ -106,6 +103,14 @@ function terrain.deconstruct(state, area)
 		if ghost.valid and ghost.type=="entity-ghost" and ghost.unit_number then owned[ghost.unit_number]=true end
 	end
 	state._owned_ghost_scan_length=#collected
+	return owned
+end
+
+function terrain.deconstruct(state, area)
+	if state.preview_only then return end
+	local player = state.player
+	state._deconstruction_orders = state._deconstruction_orders or {}
+	local owned=terrain.owned_ghosts(state)
 	for _, entity in pairs(state.surface.find_entities_filtered{area=area, force={player.force, "neutral"}}) do
 		if entity.valid and not owned[entity.unit_number] and not ignored[entity.type] and not terrain.blocks_entity(entity, state) then
 			local proto = entity.type == "entity-ghost" and entity.ghost_prototype or entity.prototype

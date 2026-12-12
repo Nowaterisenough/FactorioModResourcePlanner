@@ -22,8 +22,8 @@ function obstacles.active(state)
 		or state.deconstruction_choice or state.landfill_choice
 end
 
-function obstacles.find_candidates(surface, area)
-	return surface.find_entities_filtered{area=area,type=ignored_types,invert=true}
+function obstacles.find_candidates(surface, area, limit)
+	return surface.find_entities_filtered{area=area,type=ignored_types,invert=true,limit=limit}
 end
 
 function obstacles.blocks_layout(entity, choices)
@@ -131,6 +131,9 @@ function obstacles.entity_box(name, position, direction)
 end
 
 function obstacles.ignored_entities(state)
+	if state._from_preview and not state.preview_only and not state._previous_state and state._collected_ghosts then
+		return terrain.owned_ghosts(state)
+	end
 	local ignored = {}
 	local previous = state._previous_state
 	-- Only output extensions explicitly own the previous mine. A new selection
