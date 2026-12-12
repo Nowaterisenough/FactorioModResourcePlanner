@@ -3,12 +3,16 @@ local obstacles = require("mpp.obstacles")
 local rows = {}
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
 
+function rows.bounds(state,spec)
+	local coords,rotation=state.coords,state.direction_choice
+	local column,row=util.coord_revert[rotation](spec.grid_x-.5,spec.grid_y-.5,coords.tw,coords.th)
+	local direction=util.bp_direction[rotation][spec.direction or defines.direction.north]
+	return obstacles.entity_bounds(spec.name,coords.gx+column,coords.gy+row,direction)
+end
+
 function rows.position(state, spec)
-	local c = state.coords
-	local p = util.revert_world(c.gx,c.gy,state.direction_choice,spec.grid_x,spec.grid_y,c.tw,c.th)
-	local box = obstacles.entity_box(spec.name,{x=p[1],y=p[2]},
-		util.bp_direction[state.direction_choice][spec.direction or defines.direction.north])
-	return {x=(box.left_top.x+box.right_bottom.x)/2,y=(box.left_top.y+box.right_bottom.y)/2},box
+	local left,top,right,bottom=rows.bounds(state,spec)
+	return {x=(left+right)/2,y=(top+bottom)/2},{left_top={x=left,y=top},right_bottom={x=right,y=bottom}}
 end
 
 local function overlap(a,b)
@@ -158,37 +162,46 @@ function rows.prune_poles(state)
 	if #poles==0 then return end
 	local radius,reach = state.pole.supply_area_distance or state.pole.radius,state.pole.wire
 	local size = max(1,reach)
-	local nodes,buckets,counts = {},{},{}
-	local function bucket(x,y) return x..","..y end
+	local nodes,buckets,counts,empty = {},{},{},{}
+	local reach_squared=reach*reach
 	for i,spec in ipairs(poles) do
-		local p = rows.position(state,spec)
-		local node = {position=p,neighbors={},consumers={},active=true}
+		local left,top,right,bottom=rows.bounds(state,spec)
+		local node = {x=(left+right)/2,y=(top+bottom)/2,neighbors={},consumers={},active=true}
 		nodes[i] = node
-		local x,y = floor(p.x/size),floor(p.y/size)
-		for bx=x-1,x+1 do for by=y-1,y+1 do
-			for _,j in ipairs(buckets[bucket(bx,by)] or {}) do
-				local q = nodes[j].position
-				if (p.x-q.x)^2+(p.y-q.y)^2<=reach^2 then
-					node.neighbors[#node.neighbors+1]=j
-					nodes[j].neighbors[#nodes[j].neighbors+1]=i
+		local column,row = floor(node.x/size),floor(node.y/size)
+		for bx=column-1,column+1 do
+			local cells=buckets[bx] or empty
+			for by=row-1,row+1 do
+				for _,index in ipairs(cells[by] or empty) do
+					local other=nodes[index]
+					local dx,dy=node.x-other.x,node.y-other.y
+					if dx*dx+dy*dy<=reach_squared then
+						node.neighbors[#node.neighbors+1]=index
+						other.neighbors[#other.neighbors+1]=i
+					end
 				end
 			end
-		end end
-		local k = bucket(x,y)
-		buckets[k]=buckets[k] or {};buckets[k][#buckets[k]+1]=i
+		end
+		local cells=buckets[column]
+		if not cells then cells={};buckets[column]=cells end
+		local bucket=cells[row]
+		if not bucket then bucket={};cells[row]=bucket end
+		bucket[#bucket+1]=i
 	end
 	for _,list in ipairs{state.builder_miners or {},state.builder_beacons or {}} do
 		for _,spec in ipairs(list) do
 			if prototypes.entity[spec.name].electric_energy_source_prototype then
-				local _,box = rows.position(state,spec)
+				local left,top,right,bottom=rows.bounds(state,spec)
 				local c = #counts+1;counts[c]=0
-				for x=floor((box.left_top.x-radius)/size),floor((box.right_bottom.x+radius)/size) do
-					for y=floor((box.left_top.y-radius)/size),floor((box.right_bottom.y+radius)/size) do
-						for _,i in ipairs(buckets[bucket(x,y)] or {}) do
-							local p = nodes[i].position
-							if p.x+radius>box.left_top.x and p.x-radius<box.right_bottom.x
-								and p.y+radius>box.left_top.y and p.y-radius<box.right_bottom.y then
-								nodes[i].consumers[#nodes[i].consumers+1]=c;counts[c]=counts[c]+1
+				local first_row,last_row=floor((top-radius)/size),floor((bottom+radius)/size)
+				for column=floor((left-radius)/size),floor((right+radius)/size) do
+					local cells=buckets[column] or empty
+					for row=first_row,last_row do
+						for _,index in ipairs(cells[row] or empty) do
+							local node=nodes[index]
+							if node.x+radius>left and node.x-radius<right
+								and node.y+radius>top and node.y-radius<bottom then
+								node.consumers[#node.consumers+1]=c;counts[c]=counts[c]+1
 							end
 						end
 					end

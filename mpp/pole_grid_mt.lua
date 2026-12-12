@@ -74,112 +74,59 @@ function pole_grid_mt:get_pole_midpoint(p1, p2)
 	return floor(x1+(x2-x1)/2), floor(y1+(y2-y1)/2)
 end
 
----@param P PoleStruct
+---@param struct PoleStruct
 ---@return table<number, table<GridPole, true>>
-function pole_grid_mt:find_connectivity(P)
-	-- this went off the rails
-
+function pole_grid_mt:find_connectivity(struct)
 	local all_poles = {}
-	---@type table<GridPole, true>
-	local not_visited = {}
-
-	-- Make connections
-	for y1 = 1, #self do
-		local row = self[y1]
-		for x1 = 1, #row do
-			local pole = row[x1]
-			if pole == nil then goto continue end
-
-			table.insert(all_poles, pole)
-
-			local right = self:get_pole(x1+1, y1)
-			local bottom = self:get_pole(x1, y1+1)
-
-			if right and self:pole_reaches(pole, right, P) then
+	for row_index = 1, self._max_y do
+		local row = self[row_index]
+		for column = 1, row and self._max_x or 0 do
+			local pole = row[column]
+			if not pole then goto continue end
+			all_poles[#all_poles+1] = pole
+			pole.set_id = nil
+			local right = row[column+1]
+			local bottom = self:get_pole(column, row_index+1)
+			if right and self:pole_reaches(pole, right, struct) then
 				pole.connections[right], right.connections[pole] = true, true
 			end
-
-			if bottom and self:pole_reaches(pole, bottom, P) then
+			if bottom and self:pole_reaches(pole, bottom, struct) then
 				pole.connections[bottom], bottom.connections[pole] = true, true
 			end
-
 			::continue::
 		end
 	end
 
-	-- Process network connection sets
-	local unconnected = {}
-	---@type number, table<GridPole, true>
-	local set_id, current_set = 1, {}
-	---@type PoleConnectivity
-	local sets = {[0]=unconnected, [1]=current_set}
-	for _, v in pairs(all_poles) do not_visited[v] = true end
-
-	---@param pole GridPole
-	---@return number?
-	local function is_continuation(pole)
-		for other, _ in pairs(pole.connections) do
-			if other.set_id then
-				return other.set_id
-			end
-		end
-	end
-
-	---@param start_pole GridPole
-	local function iterate_connections(start_pole)
-
-		local continuation = is_continuation(start_pole)
-		if not continuation and table_size(current_set) > 0 then
-			if sets[set_id] == nil then
-				sets[set_id] = current_set
-			end
-			current_set, set_id = {}, set_id + 1
-		end
-
-		---@param pole GridPole
-		---@param depth_remaining number
-		local function recurse_pole(pole, depth_remaining)
-			not_visited[start_pole] = nil
-			
-			if not pole.has_consumers then
-				unconnected[pole] = true
-				return
-			end
-
-			if pole.set_id and pole.set_id < set_id then
-				--Encountered a different set, merge to it
-				local target_set_id = pole.set_id
-				local target_set = sets[target_set_id]
-				for current_pole, v in pairs(current_set) do
-					current_set[current_pole], target_set[current_pole] = nil, true
-					current_pole.set_id = target_set_id
-				end
-				set_id = pole.set_id
-				current_set = target_set
-			else
-				pole.set_id = set_id
-			end
-			current_set[pole] = true
-
-			for other, _ in pairs(pole.connections) do
-				local other_not_visited = not_visited[other]
-
-				if other_not_visited and depth_remaining > 0 then
-					recurse_pole(other, depth_remaining-1)
+	local sets = {[0]={}}
+	for _, start in ipairs(all_poles) do
+		if start.has_consumers and not start.set_id then
+			local component = #sets+1
+			sets[component] = {}
+			start.set_id = component
+			local queue = {start}
+			for _, pole in ipairs(queue) do
+				for other in pairs(pole.connections) do
+					if other.has_consumers and not other.set_id then
+						other.set_id = component
+						queue[#queue+1] = other
+					end
 				end
 			end
 		end
-
-		recurse_pole(start_pole, 5)
 	end
 
-	local remaining = next(not_visited)
-	while remaining do
-		iterate_connections(remaining)
-		remaining = next(not_visited)
+	local completed_depth = {}
+	local function append_in_layout_order(pole, origin, depth)
+		if completed_depth[pole] and completed_depth[pole] >= depth then return end
+		sets[pole.set_id or 0][pole] = true
+		if depth>0 and pole.has_consumers then
+			for other in pairs(pole.connections) do
+				if other~=origin then append_in_layout_order(other, origin, depth-1) end
+			end
+		end
+		completed_depth[pole] = depth
 	end
-	sets[set_id] = current_set
-
+	for _, pole in ipairs(all_poles) do append_in_layout_order(pole, pole, 5) end
 	return sets
 end
 
@@ -192,7 +139,7 @@ end
 function pole_grid_mt:ensure_connectivity(connectivity)
 	---@type GridPole[]
 	local connected = {}
-	local unconnecteds_set, main_set = connectivity[0], connectivity[1]
+	local unconnecteds_set = connectivity[0]
 
 	-- connect trivial power poles
 	for connector_pole in pairs(unconnecteds_set) do
@@ -230,12 +177,8 @@ function pole_grid_mt:ensure_connectivity(connectivity)
 		::skip_pole::
 	end
 
-	---- append the main set to output list
-	--for pole in pairs(main_set) do table_insert(connected, pole) end
-
 	for set_id, pole_set in pairs(connectivity) do
 		if set_id == 0 then goto continue_set end
-		--if set_id == 1 then	goto continue_set end
 
 		for pole in pairs(pole_set) do table_insert(connected, pole) end
 

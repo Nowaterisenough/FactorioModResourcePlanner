@@ -95,4 +95,71 @@ for _,rotation in ipairs{"north","east","south","west"} do
  assert(#state.builder_power_poles==count,"pruning leaves removable poles after scratch reuse")
  cases=cases+1
 end
+local pole_grid=require("mpp.pole_grid_mt")
+for pattern=1,128 do
+	local network=pole_grid.new()
+	local wire=pattern%3==0 and 5 or 6
+	for row=1,9 do
+		for column=1,14 do
+			local active=(row*7+column*3+pattern+row*column)%13>=pattern%8
+			network:add_pole{ix=column,iy=row,grid_x=column*6,grid_y=row*5,has_consumers=active,built=active}
+		end
+	end
+	local groups=network:find_connectivity{wire=wire}
+	local seen={}
+	for _,row in ipairs(network) do
+		for _,pole in ipairs(row) do
+			if pole.has_consumers and not seen[pole] then
+				local component=assert(groups[pole.set_id])
+				local queue={pole}
+				seen[pole]=true
+				for _,current in ipairs(queue) do
+					assert(component[current],"adjacent consumers ended up in different components")
+					for neighbor in pairs(current.connections) do
+						if neighbor.has_consumers and not seen[neighbor] then
+							seen[neighbor]=true
+							queue[#queue+1]=neighbor
+						end
+					end
+				end
+				assert(#queue==table_size(component),"unreachable poles shared a component")
+			end
+		end
+	end
+	local emitted={}
+	for _,pole in ipairs(network:ensure_connectivity(groups)) do
+		assert(not emitted[pole] and pole.built,"duplicate or unused pole in the final grid")
+		emitted[pole]=true
+	end
+	for pole in pairs(seen) do assert(emitted[pole],"a consumer pole was lost while joining components") end
+	cases=cases+1
+end
+for _,wire in ipairs{4.5,5.5} do
+	local network=pole_grid.new()
+	local columns=wire>5 and 3 or 1
+	for row=1,3 do
+		for column=1,columns do
+			local active=column~=math.ceil(columns/2) or row~=2
+			network:add_pole{ix=column,iy=row,grid_x=column*5,grid_y=row*4,has_consumers=active,built=active}
+		end
+	end
+	local groups=network:find_connectivity{wire=wire}
+	local connected=network:ensure_connectivity(groups)
+	local seen={}
+	for _,pole in ipairs(connected) do
+		assert(not seen[pole] and pole.built,"duplicate or disconnected pole in a cyclic grid")
+		seen[pole]=true
+	end
+	for row=1,3 do
+		for column=1,columns do
+			local pole=network:get_pole(column,row)
+			assert(not pole.has_consumers or seen[pole],"depth cache dropped a live pole")
+			if wire>5 and pole.has_consumers then
+				assert(pole.set_id==network:get_pole(1,1).set_id,"a cycle broke the connected component")
+			end
+		end
+	end
+	assert(#connected==(wire>5 and 8 or 3),"wrong bridge selection on an open line or closed loop")
+	cases=cases+1
+end
 print("Beacon poles: "..cases.." coverage/connectivity cases passed")

@@ -140,6 +140,7 @@ function paired.poles(state)
  if state.pole_choice=="none" or state.pole_choice=="zero_gap" then return "prepare_belt_layout" end
  local G,M,attempt=state.grid,state.miner,state.best_attempt
  local selected=obstacles.active(state) and obstacles.get(setmetatable({_belt_routing=true},{__index=state}))
+ if selected and not next(selected.tiles) and #selected.boxes==0 then selected=nil end
  local protected,collector_rows={},{}
  local function reserve(x,y) protected[y]=protected[y] or {};protected[y][x]=true end
  for _,b in ipairs(state.belts) do
@@ -160,8 +161,7 @@ function paired.poles(state)
   local tile=G:get_tile(x,y)
   if not tile or tile.built_thing or protected[y] and protected[y][x] then return false end
   local spec={name=name,thing=thing,grid_x=x,grid_y=y,quality=thing=="pole" and state.pole_quality_choice or nil}
-  local _,box=rows.position(state,spec)
-  if selected and obstacles.blocked_box(selected,box) then return false end
+  if selected and obstacles.blocked_bounds(selected,rows.bounds(state,spec)) then return false end
   list[#list+1]=spec;G:build_thing_simple(x,y,thing)
   return true
  end
