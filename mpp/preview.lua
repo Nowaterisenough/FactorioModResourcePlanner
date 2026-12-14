@@ -1,5 +1,7 @@
 local mining_output = require("mpp.mining_output")
 local progress = require("mpp.preview_progress")
+local summary = require("mpp.preview_summary")
+local summary_gui = require("gui.summary")
 local preview_renderer = require("mpp.preview_renderer")
 local belt_planner = require("mpp.belt_planner")
 local common = require("layouts.common")
@@ -105,6 +107,7 @@ function preview.update_gui(data)
 	input_mode.update_gui(data)
 	local ui,draft=data.gui,data.preview
 	if not ui.preview_apply or not ui.preview_apply.valid then return end
+	summary_gui.update(data)
 	local collection=ui.equipment_rows and ui.equipment_rows.mining_output
 	if collection then collection.button.enabled=not (draft and draft.applying) end
 	if ui.oil_beacon_result and ui.oil_beacon_result.valid then
@@ -114,17 +117,22 @@ function preview.update_gui(data)
 	end
 	if ui.preview_status and ui.preview_status.valid then
 		local status=draft and (draft.applying and {"mpp.preview_applying"}
-			or draft.error or not draft.ready and {"mpp.preview_updating"} or draft.warning)
+			or draft.error or draft.output_only and not draft.belt_target and {"mpp.output_pick_hint"}
+			or not draft.ready and {"mpp.preview_updating"} or draft.warning)
 		ui.preview_status.visible=status~=nil and status~=false
 		ui.preview_status.caption=status or ""
 		ui.preview_status.style.font_color=draft and draft.error and {1,0.35,0.25} or {1,0.85,0.4}
 	end
 	progress.update(data,true)
 	ui.preview_apply.enabled=draft~=nil and draft.ready==true and not draft.applying
+	ui.preview_apply.visible=draft~=nil
 	if ui.preview_force and ui.preview_force.valid then
 		ui.preview_force.enabled=draft~=nil and not draft.applying and not draft.refresh_at and not draft.render_job and not draft.output_job
 			and (draft.ready or draft.error~=nil) and #(draft.specs or {})>0
+		ui.preview_force.visible=ui.preview_force.enabled and draft.error~=nil
+		if ui.preview_force.visible then ui.preview_apply.visible=false end
 	end
+	ui.preview_cancel.visible=draft~=nil
 	ui.preview_cancel.enabled=draft~=nil and not draft.applying
 	if ui.belt_load_toggle and ui.belt_load_toggle.valid then
 		local enabled=not (draft and (draft.applying or draft.output_only))
@@ -153,7 +161,8 @@ function preview.update_gui(data)
 			button.enabled=enabled;button.toggled=side==(data.choices.output_loading_side_choice or "double")
 		end
 	end
-	ui.undo_button.enabled=draft~=nil or (data.last_state and #data.last_state._collected_ghosts>0) or false
+	ui.undo_button.visible=not draft and data.last_state~=nil
+	ui.undo_button.enabled=ui.undo_button.visible and #(data.last_state._collected_ghosts or {})>0
 	ui.preview_apply.tooltip=draft and draft.error
 		and {"",draft.error,"\n",{"mpp.preview_diagnostics_hint"}} or {"mpp.preview_apply_tooltip"}
 end
@@ -230,6 +239,15 @@ function preview.give_belt_planner(data)
 	if not draft or draft.applying then return false end
 	data.choices.belt_planner_choice=true
 	return input_mode.output(data, game.get_player(draft.player_index))
+end
+
+function preview.clear_output(data)
+	local draft=data.preview
+	if not draft or draft.applying or not draft.belt_target then return end
+	if draft.output_only then return preview.cancel(data) end
+	input_mode.idle(data)
+	draft.belt_target=nil
+	preview.request(data)
 end
 
 function preview.set_belt_target(data, target)
@@ -368,6 +386,11 @@ function preview.tick()
 end
 
 finish_render = function(data,draft,state)
+	if draft.ready and draft.pending_summary then
+		draft.previous_summary=draft.summary
+		draft.summary=draft.pending_summary
+	end
+	draft.pending_summary=nil
 	if state and (draft.ready or (#draft.specs>0 and state.belts and state.belt)) then
 		state._render_objects=List()
 		common.display_lane_filling(state)
@@ -435,11 +458,7 @@ function preview.complete(state)
 	draft.resource_count=#state.resources
 	draft.beacon_summary=state.beacon_summary
 	draft.oil_beacon_result=state.oil_beacon_result
-	draft.entity_count,draft.tile_count=0,0
-	for _,spec in ipairs(draft.specs) do
-		if spec.name=="tile-ghost" then draft.tile_count=draft.tile_count+1
-		else draft.entity_count=draft.entity_count+1 end
-	end
+	summary.collect(draft,state,state.balanced_output_count)
 	if #draft.specs==0 and not draft.error then draft.error={"mpp.preview_empty"} end
 	if draft.error and #draft.specs==0 and #draft.issues==0 then
 		draft.issues=diagnostics.resource_issues(draft.resources,draft.error,true)

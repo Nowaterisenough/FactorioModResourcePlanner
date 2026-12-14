@@ -54,13 +54,26 @@ end
 
 function input_mode.update_gui(data)
 	local ui = data.gui or {}
-	local applying = data.preview and data.preview.applying
+	local draft = data.preview
+	local applying = draft and draft.applying
 	for mode, button in pairs{select=ui.select_tool, output=ui.output_tool} do
 		if button.valid then
 			button.style = data.input_mode == mode and "mpp_tool_button_active" or "mpp_tool_button"
-			button.enabled = not applying and (mode == "select"
+			button.enabled = not applying and (mode == "select" or data.input_mode == mode
 				or input_mode.output_specification(data, game.get_player(button.player_index)) ~= nil)
 		end
+	end
+	if ui.clear_output and ui.clear_output.valid then
+		local selecting = data.input_mode == "select"
+		local placing = data.input_mode == "output"
+		local target = draft and draft.belt_target
+		ui.select_tool.visible = not placing and not (draft and draft.output_only)
+		ui.select_tool.caption = {selecting and "mpp.tool_finish" or draft and "mpp.tool_reselect" or "mpp.tool_select"}
+		ui.output_tool.visible = placing or ui.output_tool.enabled or (applying == true and target ~= nil)
+		ui.output_tool.caption = {placing and "mpp.tool_finish" or target and "mpp.tool_move_output"
+			or not draft and "mpp.tool_add_output" or "mpp.tool_output"}
+		ui.clear_output.visible = target ~= nil and not draft.output_only
+		ui.clear_output.enabled = not applying
 	end
 end
 

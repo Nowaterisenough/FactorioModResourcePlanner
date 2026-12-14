@@ -194,7 +194,9 @@ function cache.complete(state,draft)
 		"belts","belt","miner","belt_count","statistics_choice","beacon_summary","preview_warning","_previous_state"} do
 		basis.state[key]=state[key]
 	end
-	basis.state.best_attempt={sx=state.best_attempt.sx,sy=state.best_attempt.sy}
+	local attempt=state.best_attempt
+	basis.state.best_attempt={sx=attempt.sx,sy=attempt.sy,
+		heuristics=attempt.heuristics and {unconsumed=attempt.heuristics.unconsumed}}
 	draft.output_basis=basis
 end
 

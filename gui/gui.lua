@@ -1,5 +1,6 @@
 local mining_output = require("mpp.mining_output")
 local equipment = require("gui.equipment")
+local summary = require("gui.summary")
 local algorithm = require("algorithm")
 local mpp_util = require("mpp.mpp_util")
 local blueprint_meta = require("mpp.blueprintmeta")
@@ -18,7 +19,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 38
+local workflow_version = 41
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -414,19 +415,37 @@ end
 
 local panel_width=448
 
-local function settings_group(parent,caption)
+local function update_fold(ui)
+	ui.settings_content.visible=not ui.collapsed
+	ui.fold_button.sprite=ui.collapsed and "utility/expand" or "utility/collapse"
+	ui.fold_button.tooltip={ui.collapsed and "mpp.panel_expand" or "mpp.panel_collapse"}
+end
+
+local function set_group_open(ui, name, open)
+	local group = ui.groups[name]
+	ui.group_open[name] = open
+	group.fields.visible = open
+	group.arrow.sprite = open and "utility/collapse" or "utility/expand"
+end
+
+local function settings_group(parent,ui,name,caption)
 	local group=parent.add{type="flow",direction="vertical"}
 	group.style.horizontally_stretchable=true
-	group.style.vertical_spacing=3
-	local row=group.add{type="flow",direction="horizontal"}
+	group.style.vertical_spacing=6
+	local tags={mpp_group=name}
+	local row=group.add{type="flow",direction="horizontal",tags=tags}
 	row.style.horizontally_stretchable=true;row.style.vertical_align="center"
-	local title=row.add{type="label",style="subheader_caption_label",caption=caption}
-	row.add{type="line",direction="horizontal"}.style.horizontally_stretchable=true
+	local arrow=row.add{type="sprite-button",style="transparent_button",tags=tags}
+	arrow.style.size=22
+	local title=row.add{type="label",style="subheader_caption_label",caption=caption,tags=tags}
+	row.add{type="line",direction="horizontal",tags=tags}.style.horizontally_stretchable=true
 	title.style.left_padding=0
 	local fields=group.add{type="flow",direction="vertical"}
-	fields.style.left_margin=14
-	fields.style.vertical_spacing=4
+	fields.style.left_margin=12
+	fields.style.vertical_spacing=7
 	fields.style.horizontally_stretchable=true
+	ui.groups[name]={fields=fields,arrow=arrow}
+	set_group_open(ui,name,ui.group_open[name])
 	return fields,title,group
 end
 
@@ -448,6 +467,7 @@ function gui.create_interface(player)
 	drag.style.horizontally_stretchable = true
 	drag.style.height = 24
 	drag.drag_target = frame
+	player_gui.fold_button=titlebar.add{type="sprite-button",style="frame_action_button",tags={mpp_fold=true}}
 	titlebar.add{type="sprite-button", style="frame_action_button", sprite="utility/close",
 		hovered_sprite="utility/close", clicked_sprite="utility/close", tooltip={"gui.close"}, tags={mpp_close=true}}
 	player_gui.quality_toggle, player_gui.advanced_settings, player_gui.filtering_settings = nil, nil, nil
@@ -455,14 +475,17 @@ function gui.create_interface(player)
 	player_gui.workflow_version = workflow_version
 	player_gui.oil_mode = player_data.choices.layout_choice == "oil"
 	local content = frame.add{type="frame", direction="vertical", style="inside_shallow_frame_with_padding"}
+	player_gui.settings_content=content
+	update_fold(player_gui)
 	local scroll = content.add{type="scroll-pane", direction="vertical", style="mpp_settings_scroll",
 		horizontal_scroll_policy="never", vertical_scroll_policy="auto"}
 	player_gui.settings_body = scroll
-	scroll.style.maximal_height = math.max(180, math.min(660, math.floor(player.display_resolution.height / player.display_scale) - 180))
 	local body = scroll.add{type="flow", direction="vertical"}
-	body.style.vertical_spacing = 9
+	body.style.vertical_spacing = 12
 	body.style.horizontally_stretchable = true
-	local layout_fields,layout_heading=settings_group(body,{"mpp.settings_layout_label"})
+	player_gui.groups = {}
+	player_gui.group_open = player_gui.group_open or {layout=true,output=true,other=false}
+	local layout_fields,layout_heading=settings_group(body,player_gui,"layout",{"mpp.settings_layout_label"})
 	player_gui.layout_heading=layout_heading
 	player_gui.equipment_rows = {}
 	local mining = layout_fields.add{type="flow", direction="vertical", style="mpp_section"}
@@ -471,16 +494,13 @@ function gui.create_interface(player)
 	equipment.add_row(layout_fields, player_data, "miner")
 	player_gui.beacon_group = layout_fields.add{type="flow",direction="vertical"}
 	equipment.add_row(player_gui.beacon_group, player_data, "beacon")
-	local accessories=layout_fields.add{type="flow",direction="horizontal"}
-	accessories.style.horizontal_spacing=4
-	accessories.style.horizontally_squashable=true
-	for _,role in ipairs{"mining_output","pipe","pipe-to-ground","pole","lamp","heat-pipe","ore_filter_resource"} do
+	local accessories=layout_fields.add{type="table",column_count=3}
+	accessories.style.horizontal_spacing=14
+	accessories.style.vertical_spacing=6
+	for _,role in ipairs{"mining_output","pipe-to-ground","pipe","pole","heat-pipe","ore_filter_resource","lamp","lightning_rod"} do
 		equipment.add_accessory(accessories,player_data,role)
 	end
-
-	local protection=layout_fields.add{type="flow",direction="horizontal"}
-	equipment.add_accessory(protection,player_data,"lightning_rod")
-	player_gui.protection_row=protection
+	player_gui.protection_row=player_gui.equipment_rows.lightning_rod.root
 
 	do -- layout selection
 		layout_row.add{type="label",caption={"mpp.layout_short"}}.style.width=62
@@ -506,7 +526,7 @@ function gui.create_interface(player)
 			tags={mpp_drop_down="layout", mpp_value_map="layout", default=1},
 		}
 
-		player_gui.layout_dropdown.style.width = 98
+		player_gui.layout_dropdown.style.width = 112
 		player_gui.blueprint_add_button = flow.add{
 			type="sprite-button",
 			name="blueprint_add_button",
@@ -568,21 +588,24 @@ function gui.create_interface(player)
 		end
 	end
 
-	local _,misc=create_setting_section(player_data,layout_fields,"misc",{column_count=2})
+	local capacity_root=layout_fields.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+	local output,_,output_group=settings_group(body,player_gui,"output",{"mpp.output_settings_label"})
+	player_gui.output_settings_root=output_group
+	local other=settings_group(body,player_gui,"other",{"mpp.other_options"})
+	local _,misc=create_setting_section(player_data,other,"misc",{column_count=2})
 	misc.section_label.visible=false
 	player_gui.tables.misc.style.horizontal_spacing=12
-	local capacity_root=layout_fields.add{type="flow",direction="horizontal",style="mpp_preference_row"}
-	local output,_,output_group=settings_group(body,{"mpp.output_settings_label"})
-	player_gui.output_settings_root=output_group
-	local other=settings_group(body,{"mpp.other_options"})
 	local _,terrain=create_setting_section(player_data,other,"terrain",{column_count=1})
 	terrain.section_label.visible=false
 	create_setting_section(player_data,other,"debugging")
 	local output_row=output.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+	output_row.style.horizontal_spacing=14
 	player_gui.output_mode_row=output_row
 	player_gui.output_modes={}
 	for _,mode in ipairs{{"direct","mpp.output_direct"},{"balance","mpp.output_balance_label"},{"station","mpp.output_station_label"}} do
-		player_gui.output_modes[mode[1]]=output_row.add{type="radiobutton",state=false,caption={mode[2]},tags={mpp_output_mode=mode[1]}}
+		local radio=output_row.add{type="radiobutton",state=false,caption={mode[2]},tags={mpp_output_mode=mode[1]}}
+		radio.style.minimal_width=110
+		player_gui.output_modes[mode[1]]=radio
 	end
 	player_gui.output_balance_root=output.add{type="flow",direction="horizontal",style="mpp_preference_row"}
 	player_gui.output_count=player_gui.output_balance_root.add{type="textfield",text="8",numeric=true,
@@ -602,33 +625,43 @@ function gui.create_interface(player)
 		player_gui.belt_load_fields[bound]=field
 	end
 	player_gui.capacity_fields=capacity_row
-	local station=output.add{type="flow",direction="vertical"};player_gui.station_options=station
-	local train_row=station.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+	local station=output.add{type="flow",direction="vertical"}
+	station.style.vertical_spacing=8
+	player_gui.station_options=station
+	local train_row=station.add{type="table",column_count=3}
+	train_row.style.horizontal_spacing=14
 	player_gui.output_train_fields={}
 	for _,field in ipairs{{"locomotive","[virtual-signal=left-arrow][item=locomotive]",2},{"wagon",player_gui.oil_mode and "[item=fluid-wagon]" or "[item=cargo-wagon]",4},{"rear","[item=locomotive][virtual-signal=right-arrow]",0}} do
-		train_row.add{type="label",caption=field[2],tooltip={"mpp.output_"..field[1].."_label"}}
-		local input=train_row.add{type="textfield",text=tostring(field[3]),numeric=true, tooltip={"mpp.output_"..field[1].."_label"},
+		local cell=train_row.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+		local label=cell.add{type="label",caption=field[2],tooltip={"mpp.output_"..field[1].."_label"}}
+		label.style.width=54
+		label.style.horizontal_align="center"
+		local input=cell.add{type="textfield",text=tostring(field[3]),numeric=true, tooltip={"mpp.output_"..field[1].."_label"},
 			allow_decimal=false,allow_negative=false,lose_focus_on_confirm=true,tags={mpp_output_train_count=field[1]}}
-		input.style.width=42;player_gui.output_train_fields[field[1]]=input
+		input.style.width=48;player_gui.output_train_fields[field[1]]=input
 	end
 	local loading_row=station.add{type="flow",direction="horizontal",style="mpp_preference_row"}
 	player_gui.station_sides=loading_row
-	loading_row.add{type="label",caption={"mpp.output_loading_label"}}
+	loading_row.add{type="label",caption={"mpp.output_loading_label"}}.style.width=62
 	player_gui.output_loading_buttons={}
 	for _,side in ipairs{"single","double"} do
 		local button=loading_row.add{type="button",caption={"mpp.output_loading_"..side},tags={mpp_output_loading=side}}
-		button.style.minimal_width=70;button.style.height=28
+		button.style.minimal_width=70;button.style.height=30
 		player_gui.output_loading_buttons[side]=button
 	end
 	player_gui.station_sync=loading_row.add{type="checkbox",state=false,caption={"mpp.output_station_sync"},
 		tooltip={"mpp.output_station_sync_tooltip"},tags={mpp_station_sync=true}}
 	player_gui.station_sync.style.left_margin=22
 	local equipment_row = station.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+	equipment_row.style.horizontal_spacing=14
 	player_gui.station_cargo_equipment=equipment_row
 	player_gui.station_equipment = {}
 	for _, kind in ipairs{"chest", "inserter"} do
-		equipment_row.add{type="label",caption={"mpp.output_station_"..kind}}
-		player_gui.station_equipment[kind] = equipment_row.add{type="choose-elem-button",style="slot_button",
+		local cell=equipment_row.add{type="flow",direction="horizontal",style="mpp_preference_row"}
+		local label=cell.add{type="label",caption={"mpp.output_station_"..kind}}
+		label.style.width=62
+		label.style.single_line=false
+		player_gui.station_equipment[kind] = cell.add{type="choose-elem-button",style="slot_button",
 			elem_type=script.feature_flags.quality and "entity-with-quality" or "entity",
 			elem_filters=train_station.equipment_options(kind).filters,tags={mpp_station_equipment=kind}}
 	end
@@ -636,6 +669,7 @@ function gui.create_interface(player)
 	local footer=frame.add{type="flow",direction="vertical"}
 	footer.style.vertical_spacing = 8
 	footer.style.horizontally_stretchable = true
+	summary.create(footer,player_gui)
 	player_gui.preview_status=footer.add{type="label",caption="",visible=false}
 	player_gui.preview_status.style.single_line=false
 	player_gui.preview_status.style.maximal_width=panel_width-24
@@ -647,17 +681,19 @@ function gui.create_interface(player)
 	player_gui.select_tool=tools.add{type="button",caption={"mpp.tool_select"},tooltip={"mpp.tool_select_tooltip"},tags={mpp_input_mode="select"}}
 	player_gui.output_tool=tools.add{type="button",caption={"mpp.tool_output"},
 		tooltip={player_gui.oil_mode and "mpp.oil_output_hint" or "mpp.output_tool_tooltip"},enabled=false,tags={mpp_input_mode="output"}}
+	player_gui.clear_output=tools.add{type="button",caption={"mpp.tool_clear_output"},tags={mpp_clear_output=true},visible=false}
 	local spacer=tools.add{type="empty-widget"}
 	spacer.style.horizontally_stretchable=true
 	local actions=tools.add{type="flow",direction="horizontal"}
 	actions.style.horizontal_spacing=3
 	player_gui.preview_force=actions.add{type="button",caption={"mpp.preview_force"},tooltip={"mpp.preview_force_tooltip"},enabled=false,tags={mpp_preview_force=true}}
 	player_gui.preview_cancel=actions.add{type="button",style="button",caption={"mpp.preview_cancel"},enabled=false,tags={mpp_preview_cancel=true}}
-	player_gui.undo_button=actions.add{type="button",caption={"controls.undo"},tooltip=mpp_util.wrap_tooltip{"controls.undo"},
+	player_gui.undo_button=actions.add{type="button",caption={"mpp.tool_undo"},tooltip=mpp_util.wrap_tooltip{"controls.undo"},
 		enabled=helper_undo_available(player_data),tags={mpp_undo=true}}
 	player_gui.preview_apply=actions.add{type="button",style="confirm_button",caption={"mpp.preview_apply"},enabled=false,tags={mpp_preview_apply=true}}
-	for _, button in ipairs{player_gui.select_tool, player_gui.output_tool, player_gui.preview_apply, player_gui.preview_force, player_gui.preview_cancel, player_gui.undo_button} do
+	for _, button in ipairs{player_gui.select_tool, player_gui.output_tool, player_gui.clear_output, player_gui.preview_apply, player_gui.preview_force, player_gui.preview_cancel, player_gui.undo_button} do
 		button.style.minimal_width = 0
+		button.style.horizontally_squashable = true
 		button.style.left_padding = 6
 		button.style.right_padding = 6
 		button.style.height = 32
@@ -1161,6 +1197,23 @@ local function on_gui_click(event)
 	if evt_ele_tags.mpp_station_equipment then return end -- The picker commits on_gui_elem_changed.
 	if evt_ele_tags.mpp_drop_down or evt_ele_tags.mpp_checkbox then return end
 	if evt_ele_tags.mpp_close then gui.hide_interface(player); algorithm.on_gui_close(player_data); return end
+	if evt_ele_tags.mpp_group then
+		local name=evt_ele_tags.mpp_group
+		local ui=player_data.gui
+		set_group_open(ui,name,not ui.group_open[name])
+		return
+	end
+	if evt_ele_tags.mpp_fold or evt_ele_tags.mpp_summary then
+		local ui=player_data.gui
+		if evt_ele_tags.mpp_fold then
+			ui.collapsed=not ui.collapsed
+			update_fold(ui)
+		else
+			ui.summary_expanded=not ui.summary_expanded
+		end
+		summary.update(player_data)
+		return
+	end
 	if player_data.preview and player_data.preview.applying then return end
 	if evt_ele_tags.mpp_equipment_toggle then
 		if event.button~=defines.mouse_button_type.left then return end
@@ -1206,10 +1259,12 @@ local function on_gui_click(event)
 		if player_data.input_mode == mode or event.button == defines.mouse_button_type.right then
 			input_mode.idle(player_data, player)
 		elseif mode == "select" then input_mode.select(player_data, player)
-		elseif player_data.preview then preview.give_belt_planner(player_data)
-		else input_mode.output(player_data, player) end
+		elseif player_data.preview or input_mode.begin_output_preview(player_data, player) then
+			preview.give_belt_planner(player_data)
+		end
 		return
 	end
+	if evt_ele_tags.mpp_clear_output then preview.clear_output(player_data); return end
 	if evt_ele_tags.mpp_preview_apply or evt_ele_tags.mpp_preview_force then
 		local mode=(event.shift or evt_ele_tags.mpp_preview_force) and
 			(event.control and defines.build_mode.superforced or defines.build_mode.forced) or nil
@@ -1351,7 +1406,7 @@ local function on_gui_click(event)
 		player_blueprints.cache[deleted_number] = nil
 		player_blueprints.original_id[deleted_number] = nil
 	elseif evt_ele_tags["mpp_undo"] then
-		if player_data.preview then preview.cancel(player_data); return end
+		if player_data.preview then return end
 		local state = player_data.last_state
 		if not state then return end
 		input_mode.idle(player_data, player)
@@ -1553,7 +1608,7 @@ script.on_event({defines.events.on_player_display_resolution_changed, defines.ev
 	local data = storage.players[event.player_index]
 	local body = data and data.gui.settings_body
 	if body and body.valid then
-		body.style.maximal_height = math.max(180, math.min(660, math.floor(player.display_resolution.height / player.display_scale) - 180))
+		summary.resize(data.gui,player)
 	end
 end)
 

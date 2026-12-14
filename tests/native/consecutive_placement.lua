@@ -1,5 +1,4 @@
 -- Consecutive independent plans must retain earlier construction and Undo ownership.
-local consecutive_output=require("mpp.output_preview")
 local consecutive_terrain=require("mpp.terrain")
 local consecutive_cases={{id="normal",extension=true},{id="shift",mode="forced",extension=true},{id="ctrl-shift",mode="superforced"},
  {id="clear",clear=true},{id="station-shift",mode="forced",station=true}}
@@ -88,8 +87,9 @@ script.on_nth_tick(1,function()
  elseif consecutive_phase=="overlap-cancel" then
   -- Re-selecting the first patch must never delete its placed plan, even if
   -- existing equipment leaves no room for another valid layout.
-  consecutive_click("undo_button");consecutive_preserved()
-  consecutive_check(not d.preview and d.last_state==t.first_state,"preview Undo affected the applied plan")
+  consecutive_check(not d.gui.undo_button.visible and d.gui.preview_cancel.visible,"draft exposed Undo")
+  consecutive_click("preview_cancel");consecutive_preserved()
+  consecutive_check(not d.preview and d.last_state==t.first_state,"cancel affected the applied plan")
   d.choices.remove_entities_choice=t.case.clear==true;d.choices.remove_trees_choice=t.case.clear==true;d.choices.remove_rocks_choice=t.case.clear==true
   d.choices.output_station_choice=t.case.station==true
   d.choices.output_locomotive_count_choice=1;d.choices.output_wagon_count_choice=1;d.choices.output_loading_side_choice="double"
@@ -115,11 +115,15 @@ script.on_nth_tick(1,function()
   t.second={};for _,e in ipairs(d.last_state._collected_ghosts) do t.second[#t.second+1]=e end
   if not t.case.extension then consecutive_phase="second-undo"
   else
-   consecutive_check(consecutive_output.begin(d,t.player),"second output-only preview unavailable")
+   consecutive_check(d.gui.output_tool.visible and d.gui.undo_button.visible,"missing post-apply actions")
+   consecutive_click("output_tool")
+   consecutive_check(d.preview and d.preview.output_only and not d.gui.preview_apply.enabled,"second output-only preview unavailable")
    preview.set_belt_target(d,{position={x=20.5,y=60.5},direction=defines.direction.east});consecutive_phase="output-extension"
   end
  elseif consecutive_phase=="output-extension" then
   consecutive_check(v and v.ready,"output extension cannot preview: "..helpers.table_to_json(v and v.error or {}))
+  consecutive_check(v.summary.outputs==4 and v.summary.entities>0 and v.summary.delivered>0,"missing output-only statistics")
+  consecutive_check(#d.last_state._collected_ghosts==#t.second,"extension built ghosts before Apply")
   consecutive_click("preview_apply",t.case.mode)
   consecutive_phase="extension-applied"
  elseif consecutive_phase=="extension-applied" then

@@ -125,6 +125,7 @@ function picker.add_row(root,data,role)
 	row.style.vertical_align='center';row.style.horizontal_spacing=8
 	local title=row.add{type='label',caption={'mpp.settings_'..role..'_label'},style='heading_2_label'}
 	title.style.width=62
+	title.style.single_line=false
 	local button=slot(row,'entity',{mpp_equipment=role});button.locked=true;button.tooltip={'gui.select-upgrade'}
 	local summary=row.add{type='table',column_count=7,style='slot_table'}
 	data.gui.equipment_rows[role]={root=row,title=title,button=button,summary=summary}
@@ -132,10 +133,11 @@ end
 
 function picker.add_accessory(parent,data,role)
 	local root=parent.add{type='flow',direction='horizontal'}
-	root.style.horizontal_spacing=2;root.style.vertical_align='center'
+	root.style.horizontal_spacing=8;root.style.vertical_align='center'
 	local title=root.add{type='label',caption={section_keys[role] or 'mpp.settings_'..role..'_label'}}
-	title.style.single_line=true;title.style.horizontally_squashable=true;title.tooltip=title.caption
-	root.style.horizontally_squashable=true
+	title.style.width=62
+	title.style.single_line=false
+	title.tooltip=title.caption
 	local button
 	if toggle_defaults[role] then
 		button=root.add{type='sprite-button', style='slot_button', tags={mpp_equipment_toggle=role},
@@ -148,7 +150,7 @@ function picker.add_accessory(parent,data,role)
 		button=slot(root,'entity',{mpp_equipment=role})
 		button.locked=true
 	end
-	button.style.size=32
+	button.style.size=40
 	data.gui.equipment_rows[role]={root=root,title=title,button=button}
 end
 

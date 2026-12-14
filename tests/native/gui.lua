@@ -225,11 +225,14 @@ script.on_nth_tick(1,function()
   assert(c.output_station_choice and d.gui.output_train_fields.wagon.enabled and not d.gui.output_count.enabled)
   gui_test_check(p,d.gui.output_modes.balance,true)
   assert(not c.output_station_choice and not d.gui.output_train_fields.wagon.enabled and d.gui.output_count.enabled)
-  -- All configuration groups share one visible page.
+  -- Opening terrain options must keep both the layout and output accessible.
+  gui_test_click(p,d.gui.groups.other.arrow)
+  assert(d.gui.groups.other.fields.visible and d.gui.groups.layout.fields.visible and d.gui.groups.output.fields.visible)
   assert(d.gui.equipment_rows.miner.root.visible and d.gui.section.terrain.visible and d.gui.output_settings_root.visible)
+  gui_test_click(p,d.gui.groups.other.arrow)
   gui_test_click(p,d.gui.select_tool)
   assert(d.input_mode=="select")
-  local close=p.gui.screen.mpp_settings_frame.mpp_titlebar.children[3]
+  local close=assert(find_tag(p.gui.screen.mpp_settings_frame.mpp_titlebar,"mpp_close",true))
   gui_test_click(p,close)
   assert(not p.gui.screen.mpp_settings_frame.visible and not d.input_mode)
   gui.show_interface(p)
@@ -255,6 +258,14 @@ script.on_nth_tick(1,function()
   assert(ice.icons.mark.visible and ice.icons.material.sprite=="item/ice-platform")
   gui_test_capture(p,"station")
  elseif gui_test_phase==4 then
+  gui_test_click(p,d.gui.groups.layout.arrow)
+  assert(not d.gui.groups.layout.fields.visible and d.gui.groups.output.fields.visible)
+  gui_test_check(p,d.gui.station_sync,true)
+  assert(d.choices.station_sync_choice and d.gui.station_sync.enabled)
+  gui_test_capture(p,"station-focus")
+ elseif gui_test_phase==5 then
+  gui_test_check(p,d.gui.station_sync,false)
+  gui_test_click(p,d.gui.groups.layout.arrow)
   select_machine(p,d,"pumpjack","epic",{[2]={name="speed-module",quality="rare"}})
   assert(d.choices.layout_choice=="oil" and d.gui.equipment_rows["pipe-to-ground"].root.visible and d.gui.output_settings_root.visible and not d.gui.equipment_rows.pipe.root.visible)
   for _,name in ipairs{"big-electric-pole","substation"} do
@@ -273,16 +284,62 @@ script.on_nth_tick(1,function()
   assert(d.choices.miner_quality_choice=="legendary")
   gui_test_check(p,d.gui.output_modes.direct,true);gui_test_oil_placement(p,false)
   gui_test_check(p,d.gui.output_modes.station,true);gui_test_oil_placement(p,true)
- elseif gui_test_phase==5 then
-  gui_test_capture(p,"oil")
  elseif gui_test_phase==6 then
+  gui_test_capture(p,"oil")
+ elseif gui_test_phase==7 then
   select_machine(p,d,"big-mining-drill","legendary")
   assert(d.choices.layout_choice~="oil" and d.gui.output_settings_root.visible)
   assert(d.choices.pole_choice=="medium-electric-pole","returning to mining retained an unsupported pole")
   log("GUI POLE MODES PASS: disabled mining poles, legacy choices, oil substation placement and switching back")
   assert(d.gui.equipment_rows.miner.summary.children[1].elem_value.name=="productivity-module")
   assert(d.gui.equipment_rows.miner.summary.children[3].elem_value.quality=="rare")
- elseif gui_test_phase==7 then
+ elseif gui_test_phase==8 then
+  local surface=game.create_surface("gui-summary",{width=256,height=256,autoplace_controls={}})
+  surface.request_to_generate_chunks({0,0},4);surface.force_generate_chunk_requests()
+  for _,e in pairs(surface.find_entities()) do e.destroy() end
+  local tiles={};for x=-90,90 do for y=-60,60 do tiles[#tiles+1]={name="grass-1",position={x,y}} end end
+  surface.set_tiles(tiles);p.teleport({0,0},surface);p.zoom=.65
+  local resources={}
+  for x=-12,19 do for y=-14,13 do
+   resources[#resources+1]=surface.create_entity{name="iron-ore",amount=2000,position={x+.5,y+.5}}
+  end end
+  local c=d.choices
+  c.direction_choice="east";c.belt_merge_choice=false;c.beacon_choice="none";c.ore_filtering_choice=false
+  c.output_station_choice=false;c.output_balance_choice=false;c.statistics_choice=false
+  gui.show_interface(p)
+  assert(preview.select{player_index=p.index,surface=surface,entities=resources})
+ elseif gui_test_phase==9 then
+  local v=d.preview
+  if v.refresh_at or v.render_job or #storage.tasks>0 then return end
+  assert(v.ready and v.summary.drills>0 and v.summary.delivered>0 and v.summary.production>=v.summary.delivered)
+  assert(d.gui.summary.root.visible and d.gui.preview_apply.visible and not d.gui.preview_force.visible)
+  gui_test_click(p,d.gui.summary.toggle)
+  assert(d.gui.summary.details.visible and #d.gui.summary.details.children>0)
+  gui_test_capture(p,"summary")
+ elseif gui_test_phase==10 then
+  gui_test_click(p,d.gui.output_tool)
+  assert(d.input_mode=="output" and preview.set_belt_target(d,{position={x=48.5,y=.5},direction=defines.direction.east}))
+ elseif gui_test_phase==11 then
+  local v=d.preview
+  if v.refresh_at or v.render_job or #storage.tasks>0 then return end
+  assert(v.ready and v.summary.entities>v.previous_summary.entities and d.gui.clear_output.visible)
+  gui_test_click(p,d.gui.fold_button)
+  assert(d.preview==v and d.input_mode=="output" and not d.gui.settings_content.visible)
+  assert(d.gui.summary.root.visible and not d.gui.summary.details.visible and d.gui.preview_apply.enabled)
+  gui_test_capture(p,"folded")
+ elseif gui_test_phase==12 then
+  gui_test_click(p,d.gui.clear_output)
+  assert(d.preview and not d.preview.belt_target and not d.input_mode and not d.gui.preview_apply.enabled)
+ elseif gui_test_phase==13 then
+  local v=d.preview
+  if v.refresh_at or v.render_job or #storage.tasks>0 then return end
+  assert(v.ready and v.summary.entities<v.previous_summary.entities and not d.gui.clear_output.visible)
+  gui_test_click(p,d.gui.fold_button)
+  assert(d.gui.settings_content.visible and d.gui.summary.details.visible)
+  gui_test_capture(p,"restored")
+ elseif gui_test_phase==14 then
+  gui_test_click(p,d.gui.preview_cancel)
+  assert(not d.preview and not d.gui.summary.root.visible and not d.gui.preview_apply.visible)
   log("GUI SCENE COMPLETE: compact mining, station and oil captured")
  end
  gui_test_phase=gui_test_phase+1;gui_test_tick=game.tick+30

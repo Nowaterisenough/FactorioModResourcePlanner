@@ -39,7 +39,7 @@ function load.delivered_rates(belt, lane_capacity, first, second)
 		math.min(belt.delivered_throughput2 or belt.delivered_lane_rate or second, lane_capacity)
 end
 
-function load.loss_percent(belts,lane_capacity,count)
+function load.totals(belts,lane_capacity,count)
 	local total,first,second=0,0,0
 	for _,belt in ipairs(belts or {}) do if belt.is_output then
 		local a,b=belt.merged_throughput1 or 0,belt.merged_throughput2 or 0
@@ -52,7 +52,14 @@ function load.loss_percent(belts,lane_capacity,count)
 		first=math.min(first,count*lane_capacity)
 		second=math.min(second,count*lane_capacity)
 	end
-	return total>0 and math.max(0,1-(first+second)/total)*100 or 0
+	local delivered=first+second
+	local loss=total>0 and math.max(0,1-delivered/total)*100 or 0
+	return total,delivered,loss
+end
+
+function load.loss_percent(belts,lane_capacity,count)
+	local _,_,loss=load.totals(belts,lane_capacity,count)
+	return loss
 end
 
 function load.output_warning(required,count,loss)

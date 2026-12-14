@@ -8,6 +8,7 @@ local forced_build = require("mpp.forced_build")
 local obstacles=require("mpp.obstacles")
 local util=require("mpp.mpp_util")
 local work=require("mpp.preview_construction")
+local summary=require("mpp.preview_summary")
 local output = {}
 
 function output.begin(data,player)
@@ -67,9 +68,7 @@ function output.step_refresh(data,limit)
 	draft.specs=job.state._preview_specs
 	draft.output_job=nil
 	draft.ready=not draft.error and #draft.specs>0
-	for _,spec in ipairs(draft.specs) do
-		if spec.name=="tile-ghost" then draft.tile_count=draft.tile_count+1 else draft.entity_count=draft.entity_count+1 end
-	end
+	summary.collect(draft,data.last_state,job.state.balanced_output_count)
 	return true
 end
 

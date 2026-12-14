@@ -21,7 +21,7 @@ Click the **Collection** equipment slot to pick a specific belt or chest and its
 - Mining layouts support belts, underground belts, poles, lamps, beacons, modules, fluid inputs and blueprint templates.
 - Oil layouts support pumpjack orientation, pipe networks, poles, beacons, cold-surface heating and qualities.
 - Share poles, pipes and qualities between both planners. Independent icon buttons control cliff removal, filling water, lava, oil oceans and Aquilo’s ammoniacal oceans, and removing facilities, trees and rocks, consistently across drills, beacons, oil layouts and belt connections.
-- Layout, Output and Other options share one page. Transport, power and heating equipment appear in one row for the active layout.
+- Layout, Output and Other options share one page. The equipment grid shows up to three options per row for the active layout. Longer labels wrap.
 - Fill uses the terrain's landfill, foundation or platform; unfillable terrain remains blocked. **Remove facilities**, **Remove trees** and **Remove rocks** independently control deconstruction on ordinary Apply. Enabled options mark the corresponding obstructions and place ghosts; disabled options retain and avoid them. Remove facilities also applies when using Force apply. Cliff and terrain modes remain independent.
 - Applied pole ghosts receive copper connections, including links to nearby existing poles within each pole’s quality wire reach; the wires remain when ghosts are built.
 - Cancel discards only the preview; Undo removes the latest applied ghosts and cancels its newly issued demolition orders where entities still exist.
