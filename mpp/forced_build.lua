@@ -1,5 +1,6 @@
 local pole_connections = require("mpp.pole_connections")
 local obstacles = require("mpp.obstacles")
+local station_sync = require("mpp.station_sync")
 local forced = {}
 
 -- Consume only a successfully planned preview, never diagnostic route guides.
@@ -7,6 +8,7 @@ function forced.apply(state, mode)
 	if state.preview_error or not state._preview_specs or #state._preview_specs==0 then return false end
 	if mode~=defines.build_mode.forced and mode~=defines.build_mode.superforced then return false end
 	local entities,tiles={},{}
+	local circuit_indices={}
 	local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
 	for _,spec in ipairs(state._preview_specs) do
 		local p=spec.position
@@ -19,6 +21,7 @@ function forced.apply(state, mode)
 				filter=spec.filter,station=spec.station_name,manual_trains_limit=spec.station_name and 1 or nil,
 				pickup_position=spec.pickup_position,drop_position=spec.drop_position}
 			entities[#entities+1]=entity
+			if spec.station_circuit then station_sync.blueprint(circuit_indices,entity,spec.station_circuit) end
 		end
 		local box=spec.name=="tile-ghost" and {left_top=position,right_bottom={x=position.x+1,y=position.y+1}}
 			or obstacles.entity_box(spec.inner_name,position,spec.direction)

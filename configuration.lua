@@ -86,6 +86,7 @@ local mining_output = require("mpp.mining_output")
 ---@field output_balance_choice boolean
 ---@field output_belt_count_choice number
 ---@field output_station_choice boolean
+---@field station_sync_choice boolean
 ---@field station_chest_choice string
 ---@field station_chest_quality_choice string
 ---@field station_inserter_choice string
@@ -201,6 +202,7 @@ conf.default_config = {
 		output_balance_choice = false,
 		output_belt_count_choice = 8,
 		output_station_choice = false,
+		station_sync_choice = false,
 		oil_output_station_choice = false,
 		station_chest_choice = "steel-chest",
 		station_chest_quality_choice = "normal",

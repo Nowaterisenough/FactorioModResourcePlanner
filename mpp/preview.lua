@@ -141,6 +141,11 @@ function preview.update_gui(data)
 		ui.output_balance_root.visible=mode=="balance"
 		ui.output_count.enabled=enabled and mode=="balance"
 		ui.station_options.visible=train
+		if ui.station_sync then
+			ui.station_sync.visible=not oil and not direct_train
+			ui.station_sync.state=data.choices.station_sync_choice==true
+			ui.station_sync.enabled=enabled and (data.choices.output_wagon_count_choice or 4)>1
+		end
 		ui.capacity_fields.visible=data.choices.belt_merge_choice==true
 		for _,field in pairs(ui.output_train_fields) do field.enabled=enabled and train end
 		for kind,button in pairs(ui.station_equipment) do button.enabled=enabled and data.choices["station_"..kind.."_choice"]~=nil end

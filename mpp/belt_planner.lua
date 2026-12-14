@@ -11,7 +11,7 @@ local belt_load = require("mpp.belt_load")
 local forced_build = require("mpp.forced_build")
 local belt_planner = {}
 local blueprint_name = "mpp-blueprint-belt-planner"
-local station_cursor_version = 12
+local station_cursor_version = 13
 local fluid_output = require("oil.output")
 local search_directions={WEST,NORTH,SOUTH,EAST}
 
@@ -171,6 +171,7 @@ function belt_planner.update_blueprint(player, spec, station_layout)
 			choices.pole_choice or "medium-electric-pole",choices.pole_quality_choice or "normal",
 			choices.station_chest_choice or "",choices.station_chest_quality_choice or "normal",
 			choices.station_inserter_choice or "",choices.station_inserter_quality_choice or "normal",
+			tostring(choices.station_sync_choice==true),
 			direction,tostring(data.belt_cursor_mirror)},":")
 		if data.belt_cursor_station_signature==signature and #entities==#layout.specs and station_grid_matches(stack) then return stack end
 		local label=layout.locomotives.." [item=locomotive] + "..layout.wagons.." [item=cargo-wagon]"..((layout.rear or 0)>0 and " + "..layout.rear.." [item=locomotive]" or "").." | "..layout.outputs.." [item="..spec.belt_choice.."]"

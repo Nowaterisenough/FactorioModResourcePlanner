@@ -2,6 +2,7 @@ local direction = defines.direction
 local mpp_util = require("mpp.mpp_util")
 local obstacles = require("mpp.obstacles")
 local terrain = require("mpp.terrain")
+local station_sync = require("mpp.station_sync")
 local EAST, NORTH, SOUTH, WEST, ROTATION = mpp_util.directions()
 local coord_revert_world = mpp_util.revert_world
 local builder = {}
@@ -163,6 +164,7 @@ function builder.create_entity_builder(state, opts)
 				if ghost.output_priority then result.splitter_output_priority=ghost.output_priority end
 				if ghost.filter and prototypes.entity[ghost.inner_name].type=="splitter" then result.splitter_filter=ghost.filter end
 				if ghost.station_name then result.backer_name=ghost.station_name;result.trains_limit=1 end
+				if ghost.station_circuit then station_sync.place(state,result,ghost.station_circuit) end
 			end
 			if ghost.thing and grid and not opts.diagnostic then
 				grid:build_specification(ghost)

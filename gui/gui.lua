@@ -18,7 +18,7 @@ local fill_warnings = require("mpp.fill_warnings")
 local layouts = algorithm.layouts
 
 local gui = {}
-local workflow_version = 37
+local workflow_version = 38
 
 local direction_sprites = {
 	north = "virtual-signal/up-arrow",
@@ -620,6 +620,9 @@ function gui.create_interface(player)
 		button.style.minimal_width=70;button.style.height=28
 		player_gui.output_loading_buttons[side]=button
 	end
+	player_gui.station_sync=loading_row.add{type="checkbox",state=false,caption={"mpp.output_station_sync"},
+		tooltip={"mpp.output_station_sync_tooltip"},tags={mpp_station_sync=true}}
+	player_gui.station_sync.style.left_margin=22
 	local equipment_row = station.add{type="flow",direction="horizontal",style="mpp_preference_row"}
 	player_gui.station_cargo_equipment=equipment_row
 	player_gui.station_equipment = {}
@@ -1450,6 +1453,12 @@ script.on_event(defines.events.on_gui_checked_state_changed,function(event)
 	local data=storage.players[event.player_index]
 	if not data or (data.preview and data.preview.applying) then return end
 	if event.element.tags.mpp_pick_enabled then equipment.change(data,event.element);return end
+	if event.element.tags.mpp_station_sync then
+		data.choices.station_sync_choice=event.element.state
+		preview.request(data,true)
+		update_output_cursor(game.get_player(event.player_index),data)
+		return
+	end
 	if event.element.tags.mpp_checkbox then
 		abort_blueprint_mode(game.get_player(event.player_index))
 		local value=event.element.tags.mpp_checkbox

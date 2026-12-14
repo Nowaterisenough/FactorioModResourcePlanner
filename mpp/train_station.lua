@@ -3,6 +3,7 @@ local obstacles = require("mpp.obstacles")
 local balancer = require("mpp.output_balancer")
 local bank = require("mpp.station_balancers")
 local placement = require("mpp.balancer_placement")
+local sync = require("mpp.station_sync")
 local station = {}
 local N,E,S,W = defines.direction.north,defines.direction.east,defines.direction.south,defines.direction.west
 
@@ -37,7 +38,7 @@ function station.core_inputs(inputs,choices,belt_name)
 end
 
 station.output_choice_fields = {"output_station_choice", "output_locomotive_count_choice", "output_wagon_count_choice", "output_rear_count_choice",
-	"output_loading_side_choice", "station_chest_choice", "station_chest_quality_choice",
+	"output_loading_side_choice", "station_sync_choice", "station_chest_choice", "station_chest_quality_choice",
 	"station_inserter_choice", "station_inserter_quality_choice"}
 
 function station.copy_choices(choices, target)
@@ -220,20 +221,30 @@ function station.geometry(inputs,choices,belt_name,weights)
 		end
 	end
 	station.add_track(choices,add)
+	local loaders=choices.station_sync_choice and wagons>1 and {}
 	for _,side in ipairs(double and {-1,1} or {-1}) do
 		-- Vanilla inserters pick up to the north and drop to the south at direction zero.
 		local direction=side==-1 and N or S
 		for i=1,wagons do
+			if loaders then loaders[i]=loaders[i] or {} end
 			for offset=-2.5,2.5 do
 				local x=cargo_x(i)+offset
-				add(inserter,x,side*1.5,direction).quality = inserter_quality
-				add(chest,x,side*2.5,N).quality = chest_quality
-				add(inserter,x,side*3.5,direction).quality = inserter_quality
+				local loader=add(inserter,x,side*1.5,direction)
+				loader.quality=inserter_quality
+				local buffer=add(chest,x,side*2.5,N)
+				buffer.quality=chest_quality
+				local feeder=add(inserter,x,side*3.5,direction)
+				feeder.quality=inserter_quality
+				if loaders then loaders[i][#loaders[i]+1]={arm=loader,chest=buffer,feeder=feeder} end
 			end
 		end
 		if pole then
 			for i=0,wagons do add(pole,cargo_x(1)-3.5+7*i,side*2.5,N).quality = pole_quality end
 		end
+	end
+	if loaders then
+		local missing=sync.add(add,loaders,cargo_x(1)-3.5,through)
+		if missing then return nil,{"mpp.output_station_equipment",missing} end
 	end
 	local extent=0
 	for _,p in ipairs(specs) do extent=math.max(extent,math.abs(p.x),math.abs(p.y)) end
@@ -266,13 +277,14 @@ function station.transform_piece(piece,direction,mirror)
 end
 
 function station.cursor_entities(layout,direction,mirror)
-	local entities={}
+	local entities,indices={},{}
 	for i,piece in ipairs(layout.specs) do
 		local p=station.transform_piece(piece,direction,mirror)
 		-- Rail blueprint coordinates use odd tile centers within the absolute two-tile grid.
 		entities[i]={entity_number=i,name=p.name,quality=p.quality,position={x=p.x+1,y=p.y+1},direction=p.direction,
 			orientation=p.orientation,type=p.type,input_priority=p.input_priority,output_priority=p.output_priority,filter=p.filter,
 			tags={mpp_station_cursor=true}}
+		if p.station_circuit then sync.blueprint(indices,entities[i],p.station_circuit) end
 	end
 	return entities
 end
@@ -309,7 +321,8 @@ function station.prepare(state,progress)
 		local x,y=grid(anchor.x+p.x,anchor.y+p.y,p.station_rail)
 		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(p.direction),
 			type=p.type,orientation=p.orientation,thing=p.thing,input_priority=p.input_priority,
-			output_priority=p.output_priority,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail}
+			output_priority=p.output_priority,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail,
+			station_circuit=p.station_circuit}
 		if i>=layout.stage.first and i<=layout.stage.last then moving[spec]=true end
 		if not obstacles.can_place(state,p.name,{x=anchor.x+p.x,y=anchor.y+p.y},p.direction) then
 			spec.preview_blocked=true
