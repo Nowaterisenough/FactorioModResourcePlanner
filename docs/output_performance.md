@@ -1,5 +1,9 @@
 # Output preview performance
 
+The [incremental rendering study](output_incremental_rendering.md) compares
+matching output belts by position with reserving spare layers. It measures
+how many sprites actually move and checks live changes to obstacles.
+
 The [follow-up latency study](output_placement_latency.md) measures shorter
 preview waits, per-tick costs and interrupted placement in a trial build.
 The [2026-12-15 placement study](output_placement_performance.md) compares
