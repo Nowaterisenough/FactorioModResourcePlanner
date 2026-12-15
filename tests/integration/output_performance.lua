@@ -11,6 +11,7 @@ local perf_cache=require('mpp.preview_output_cache')
 local perf_balancer=require('mpp.output_balancer')
 local perf_util=require('mpp.mpp_util')
 local scenario=output_performance_scenario or 'outputs'
+local first_placement=scenario=='first-placement' or scenario=='first-placement-output-only'
 local large_apply=scenario=='large-apply'
 local retarget=scenario=='retarget' or scenario=='retarget-output-only'
 local incremental=scenario=='incremental' or scenario=='incremental-output-only'
@@ -27,6 +28,12 @@ local function timing(label,fn,...)
  if not perf_active then return fn(...) end
  -- Keep one label per tick. The per-function timers below can overlap.
  if not tick_stage or label=='output_specs' or label:match('^routing_') then tick_stage=label end
+ if first_placement and label=='render_step' then
+  local _,job=...
+  tick_stage=job.prep and 'render_setup' or job.reusable and 'render_reuse' or 'render_create'
+ elseif first_placement and label=='output_specs' and (...).phase=='fill' then
+  tick_stage='output_fill'
+ end
  local timer=helpers.create_profiler()
  local a,b,c=fn(...)
  timer.stop()
@@ -180,6 +187,10 @@ elseif scenario=='load' then cases={
  {name='load-rotated',balance=true,x=-138.5,y=-10.5,dir=0},
  {name='load-moved-again',balance=true,x=-134.5,y=-14.5,dir=12},
 }
+elseif first_placement then
+ local anchor=first_mine_size==64 and 101 or 201
+ cases={{name=first_output_kind,station=first_output_kind=='station',balance=first_output_kind=='balanced',
+  x=anchor,y=anchor,dir=0}}
 elseif incremental then
  cases={}
  for i,x in ipairs{201,203,205} do
@@ -323,9 +334,14 @@ local function initialize()
    c.output_wagon_count_choice=4;c.output_loading_side_choice='double';c.terrain_mode_choice='fill'
   end
  end
- if large_apply or dense_mine or placement then c.remove_entities_choice=false end
+ if large_apply or dense_mine or placement or first_placement then c.remove_entities_choice=false end
+ if first_placement then
+  c.output_station_choice=cases[1].station;c.output_balance_choice=cases[1].balance
+  c.output_belt_count_choice=8;c.output_locomotive_count_choice=2;c.output_wagon_count_choice=4
+  c.output_rear_count_choice=1;c.output_loading_side_choice='double';c.terrain_mode_choice='fill'
+ end
  perf_gui.show_interface(player)
- local edge=(large_apply or placement) and 127 or (scenario=='large' or scenario=='move') and 63 or 23
+ local edge=first_placement and first_mine_size-1 or (large_apply or placement) and 127 or (scenario=='large' or scenario=='move') and 63 or 23
  local resources={}
  if scenario=='irregular' or scenario=='contour' or load_scenario then
   local scale=dense_scenario and 2 or 1
@@ -352,7 +368,7 @@ local function initialize()
  end
  assert(perf_preview.select{player_index=player.index,surface=surface,entities=resources})
  phase=(scenario=='load-output-only' or applied_station or scenario=='placement-output-only'
-  or scenario=='retarget-output-only' or scenario=='incremental-output-only') and 6 or 1
+  or scenario=='retarget-output-only' or scenario=='incremental-output-only' or scenario=='first-placement-output-only') and 6 or 1
 end
 local function click_output(c)
  local revision=data.preview.revision
@@ -410,6 +426,7 @@ local function step()
  end
  if phase==7 then
   if data.preview or #storage.tasks>0 then return end
+  if first_placement then perf_gui.show_interface(player);phase=1;return end
   assert(perf_output.begin(data,player),'applied mine output did not start')
   phase=1;return
  end
@@ -444,6 +461,16 @@ local function step()
    log('OUTPUT PERF COMPLETE');phase=4;return
   end
   local c=cases[index];local choices=data.choices
+  if first_placement then
+   -- No earlier output, cursor or throwaway mining replan in this process.
+   perf_stats={};perf_calls={};perf_active=true
+   timing('activation',script.get_event_handler(defines.events.on_gui_click),
+    {player_index=player.index,element=data.gui.output_tool,button=defines.mouse_button_type.left})
+   perf_active=false
+   assert(data.input_mode=='output' and data.preview and not data.preview.belt_target,'failed to activate output tool')
+   assert((data.preview.output_only==true)==(scenario=='first-placement-output-only'),'wrong output mode')
+   phase=9;return
+  end
   choices.output_station_choice=c.station==true;choices.output_balance_choice=c.balance==true;choices.output_belt_count_choice=dense_scenario and 24 or 8;choices.output_locomotive_count_choice=2;choices.output_wagon_count_choice=c.wagons or 4;choices.output_loading_side_choice='double';choices.belt_planner_choice=true
   local tiles={};for x=-40,40 do for y=-15,-5 do tiles[#tiles+1]={name=c.water and (c.tile or 'water') or 'grass-1',position={x,y}} end end;surface.set_tiles(tiles);choices.terrain_mode_choice=c.water and not c.fill and 'avoid' or 'fill';if not first_station then choices.deconstruction_choice=c.blocked==true end
   -- Per-material settings take precedence over the legacy mode flags.
@@ -454,6 +481,11 @@ local function step()
   if c.blocked then for x=-27,-21 do for y=-28,-23 do surface.create_entity{name='steel-chest',position={x+.5,y+.5},force=player.force} end end end
   if c.move or first_station or applied_station or (scenario=='move' or large_apply or load_scenario) and index>1 then phase=2;return end
   data.preview.belt_target=nil;perf_preview.request(data);phase=2;return
+ end
+ if phase==9 then
+  perf_active=true;total=helpers.create_profiler(true);start_tick=game.tick
+  click_output(cases[index])
+  phase=3;return
  end
  if phase==2 then
   assert(data.preview.ready or data.preview.output_only,'base mining preview failed')
@@ -476,8 +508,9 @@ local function step()
  end
  if phase==3 then
   perf_active=false
-  if placement then
-   assert(data.preview.ready and data.preview.belt_specification.count==16,'expected a valid 16-input preview for '..cases[index].name)
+  if placement or first_placement then
+   local inputs=first_placement and first_mine_size/8 or 16
+   assert(data.preview.ready and data.preview.belt_specification.count==inputs,'unexpected output preview for '..cases[index].name)
    assert(not data.belt_cursor_restore and #(player.cursor_stack.get_blueprint_entities() or {})>0,'output cursor was not restored')
   end
   local c=cases[index]

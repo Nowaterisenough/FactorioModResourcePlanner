@@ -57,14 +57,22 @@ def main():
         "--scenario", default="outputs", choices=(
             "outputs", "large", "move", "apply", "large-apply", "placement", "placement-output-only",
             "retarget", "retarget-output-only", "incremental", "incremental-output-only",
+            "first-placement", "first-placement-output-only",
             "irregular", "contour", "load", "load-repeat", "load-output-only", "dense-mine",
             "dense-repeat", "dense-station", "station-first", "station-output-only", "fill"),
         help="Use placement for moves, retarget for interrupted clicks, incremental for live obstacles and reversals. "
              "Append -output-only to run after applying the mine.")
+    parser.add_argument("--first-output", choices=("belts", "balanced", "station"),
+                        help="Measure a single cold placement in a first-placement scenario (default station)")
+    parser.add_argument("--mine-size", type=int, choices=(64, 128),
+                        help="Square ore patch for first-placement scenarios (default 128)")
     parser.add_argument("--timing-only", action="store_true",
                         help="Skip correctness snapshots and their allocations between measured requests")
     parser.add_argument("--output", type=Path, help="Parent directory for the isolated run")
     args = parser.parse_args()
+    first = args.scenario in ("first-placement", "first-placement-output-only")
+    if not first and (args.first_output or args.mine_size):
+        parser.error("--first-output and --mine-size require a first-placement scenario")
     binary, saved = args.factorio.resolve(), args.save.resolve()
     if not binary.is_file() or not saved.is_file():
         parser.error("The Factorio executable and save must exist")
@@ -116,6 +124,9 @@ def main():
     control = mod / "control.lua"
     harness = f'local output_performance_scenario = "{args.scenario}"\n'
     harness += f'local output_performance_capture = {str(not args.timing_only).lower()}\n'
+    if first:
+        harness += f'local first_output_kind = "{args.first_output or "station"}"\n'
+        harness += f'local first_mine_size = {args.mine_size or 128}\n'
     harness += (REPO / "tests/integration/output_performance.lua").read_text()
     control.write_text(control.read_text() + "\n" + harness)
     enabled = [name for name in ("base", "elevated-rails", "quality", "recycler", "space-age")
@@ -126,7 +137,8 @@ def main():
     log_path = root / "benchmark.log"
     with log_path.open("w") as output:
         result = subprocess.run([str(binary), "--config", str(config), "--mod-directory", str(mods),
-                                 "--benchmark", str(isolated_save), "--benchmark-ticks", "4000", "--benchmark-runs", "1"],
+                                 "--benchmark", str(isolated_save), "--benchmark-ticks", "1000" if first else "4000",
+                                 "--benchmark-runs", "1"],
                                 stdout=output, stderr=subprocess.STDOUT, env=dict(os.environ, SteamAppId="427520"))
     log = log_path.read_text()
     cases, samples = {}, {}
@@ -159,11 +171,22 @@ def main():
     report = {"source": args.ref or (str(args.package) if args.package else "working-tree"), "scenario": args.scenario,
               "capture_snapshots": not args.timing_only,
               "runtime_sha256": digest.hexdigest(), "save_sha256": save_digest, "cases": cases}
+    if first:
+        report.update(first_output=args.first_output or "station", mine_size=args.mine_size or 128)
     (root / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     print(root)
     if result.returncode or "OUTPUT PERF COMPLETE" not in log:
         print("\n".join(log.splitlines()[-35:]))
         raise SystemExit(result.returncode or 1)
+    if first:
+        case = cases[report["first_output"]]
+        details = case["details"]
+        if not case["ready"] or case["calls"].get("geometry_reused", 0):
+            raise ValueError("Expected a ready preview without a previous output")
+        if any(details[label]["count"] != 1 for label in ("activation", "click")):
+            raise ValueError("The first placement must include exactly one activation and one click")
+        print(f"Activation {details['activation']['ms']:.2f} ms, click {details['click']['ms']:.2f} ms, "
+              f"ready P95 {case['ready_p95_tick_ms']:.2f} ms, peak stage {case['ready_peak_stage']}")
     for name, case in cases.items():
         print(f"{name}: total={case['total_ms']:.2f} ms, max tick={case['max_tick_ms']:.2f} ms, "
               f"ready={case['ready']}, ready ticks={case.get('ready_ticks', '-')}, ticks={case['ticks']}")
