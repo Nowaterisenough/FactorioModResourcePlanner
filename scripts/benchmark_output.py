@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -16,6 +17,22 @@ import zipfile
 REPO = Path(__file__).resolve().parents[1]
 
 
+def readiness_metrics(samples, ticks):
+    """Exclude cleanup ticks after the preview first becomes usable."""
+    if not 0 < ticks <= len(samples):
+        raise ValueError(f"Expected {ticks} tick samples before readiness, got {len(samples)}")
+    before_ready = samples[:ticks]
+    peak, stage = max(before_ready, key=lambda sample: sample[0])
+    times = sorted(ms for ms, _ in before_ready)
+    return {
+        "ready_ticks": ticks,
+        "ready_ms": round(sum(times), 6),
+        "ready_max_tick_ms": peak,
+        "ready_peak_stage": stage,
+        "ready_p95_tick_ms": times[math.ceil(.95 * ticks) - 1],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--factorio", type=Path, required=True)
@@ -24,8 +41,13 @@ def main():
     baseline = parser.add_mutually_exclusive_group()
     baseline.add_argument("--ref", help="Git revision to compare with the working tree")
     baseline.add_argument("--package", type=Path, help="Previously packaged runtime to compare with the working tree")
-    parser.add_argument("--scenario", choices=("outputs", "large", "move", "apply", "large-apply", "irregular", "contour", "load", "load-repeat", "load-output-only", "dense-mine", "dense-repeat", "dense-station", "station-first", "station-output-only", "fill"), default="outputs",
-                        help="Output previews, large/irregular mines, beacon contours, station moves, or application")
+    parser.add_argument(
+        "--scenario", default="outputs", choices=(
+            "outputs", "large", "move", "apply", "large-apply", "placement", "placement-output-only",
+            "retarget", "retarget-output-only",
+            "irregular", "contour", "load", "load-repeat", "load-output-only", "dense-mine",
+            "dense-repeat", "dense-station", "station-first", "station-output-only", "fill"),
+        help="Use placement for sequential clicks, retarget for interrupted clicks, or append -output-only after mine Apply")
     parser.add_argument("--timing-only", action="store_true",
                         help="Skip correctness snapshots and their allocations between measured requests")
     parser.add_argument("--output", type=Path, help="Parent directory for the isolated run")
@@ -94,16 +116,18 @@ def main():
                                  "--benchmark", str(isolated_save), "--benchmark-ticks", "4000", "--benchmark-runs", "1"],
                                 stdout=output, stderr=subprocess.STDOUT, env=dict(os.environ, SteamAppId="427520"))
     log = log_path.read_text()
-    cases = {}
-    for name, ms in re.findall(r"OUTPUT PERF TICK ([\w-]+) .*?([\d.]+)ms", log):
-        case = cases.setdefault(name, {"max_tick_ms": 0})
-        case["max_tick_ms"] = max(case["max_tick_ms"], float(ms))
+    cases, samples = {}, {}
+    for name, ms, stage in re.findall(r"OUTPUT PERF TICK ([\w-]+) .*?([\d.]+)ms stage=(\w+)", log):
+        samples.setdefault(name, []).append((float(ms), stage))
     pattern = r"OUTPUT PERF ([\w-]+) total=.*?([\d.]+)ms ticks=(\d+) ready=(true|false) entities=(\d+) calls=(\{.*\})"
     for name, ms, ticks, ready, entities, calls in re.findall(pattern, log):
-        cases.setdefault(name, {}).update(total_ms=float(ms), ticks=int(ticks), ready=ready == "true",
-                                          entities=int(entities), calls=json.loads(calls))
+        if len(samples.get(name, ())) != int(ticks):
+            raise ValueError(f"Incomplete tick log for {name}")
+        cases[name] = dict(total_ms=float(ms), ticks=int(ticks), ready=ready == "true",
+                           max_tick_ms=max(t for t, _ in samples[name]),
+                           entities=int(entities), calls=json.loads(calls))
     for name, ticks in re.findall(r"OUTPUT PERF READY ([\w-]+) ticks=(\d+)", log):
-        cases[name]["ready_ticks"] = int(ticks)
+        cases[name].update(readiness_metrics(samples[name], int(ticks)))
     for name, part, count, ms in re.findall(r"OUTPUT PERF DETAIL ([\w-]+) ([\w_]+) count=(\d+) .*?([\d.]+)ms", log):
         cases.setdefault(name, {}).setdefault("details", {})[part] = {"count": int(count), "ms": float(ms)}
     for name, case in cases.items():
@@ -123,7 +147,8 @@ def main():
         print("\n".join(log.splitlines()[-35:]))
         raise SystemExit(result.returncode or 1)
     for name, case in cases.items():
-        print(f"{name}: total={case['total_ms']:.2f} ms, max tick={case['max_tick_ms']:.2f} ms, ready={case['ready']}")
+        print(f"{name}: total={case['total_ms']:.2f} ms, max tick={case['max_tick_ms']:.2f} ms, "
+              f"ready={case['ready']}, ready ticks={case.get('ready_ticks', '-')}, ticks={case['ticks']}")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,8 @@ local perf_balancer=require('mpp.output_balancer')
 local perf_util=require('mpp.mpp_util')
 local scenario=output_performance_scenario or 'outputs'
 local large_apply=scenario=='large-apply'
+local retarget=scenario=='retarget' or scenario=='retarget-output-only'
+local placement=retarget or scenario=='placement' or scenario=='placement-output-only'
 local dense_mine=scenario=='dense-mine'
 local first_station=scenario=='station-first'
 local applied_station=scenario=='station-output-only'
@@ -19,15 +21,19 @@ local dense_scenario=dense_mine or scenario=='dense-repeat' or scenario=='dense-
 local load_scenario=scenario=='load' or scenario=='load-repeat' or scenario=='load-output-only' or dense_scenario
 local capture_snapshots=output_performance_capture~=false
 local perf_active,perf_stats,perf_calls=false,{},{}
+local tick_stage
 local function timing(label,fn,...)
  if not perf_active then return fn(...) end
+ -- Keep one label per tick. The per-function timers below can overlap.
+ if not tick_stage or label=='output_specs' or label:match('^routing_') then tick_stage=label end
  local timer=helpers.create_profiler()
  local a,b,c=fn(...)
  timer.stop()
  local stat=perf_stats[label]
  if not stat then stat={timer=helpers.create_profiler(true),count=0};perf_stats[label]=stat end
  stat.timer.add(timer);stat.count=stat.count+1
- if label=='render' or label=='render_step' and a then
+ if label=='cache_validate' and not b then perf_calls.cache_hit=a and 1 or 0 end
+ if (label=='render' and not perf_renderer.step or label=='render_step') and a then
   local reused=(b and table_size(b) or 0)+(c or 0)
   perf_calls.render_created=(perf_calls.render_created or 0)+#a-reused
   perf_calls.render_reused=(perf_calls.render_reused or 0)+reused
@@ -48,6 +54,10 @@ wrap(perf_preview,'complete','complete')
 wrap(perf_output,'refresh','output_refresh')
 wrap(perf_cache,'resume','cache_validate')
 wrap(perf_cache,'refresh','cache_refresh')
+if perf_output.step_refresh then wrap(perf_output,'step_refresh','output_step') end
+if perf_renderer.prepare_output then wrap(perf_renderer,'prepare_output','render_prepare') end
+local has_summary,summary=pcall(require,'mpp.preview_summary')
+if has_summary then wrap(summary,'collect','summary') end
 wrap(require('layouts.common'),'process_postponed','ore_coverage')
 wrap(require('mpp.pole_grid_mt'),'find_connectivity','pole_connectivity')
 wrap(require('mpp.beacon_rows'),'prune_poles','pole_pruning')
@@ -86,6 +96,21 @@ local function verify_station_ingress(state,route)
  end
  assert(table_size(used)==#state.belt_input_targets,'unconnected station port')
  if perf_active then perf_calls.verified_station_lanes=(perf_calls.verified_station_lanes or 0)+#state.belt_input_targets end
+end
+-- Sliced previews call step_plan directly, bypassing plan and station.plan.
+-- Check the completed ingress before finish moves the balancing stage.
+if perf_planner.step_plan then
+ local step_plan=perf_planner.step_plan
+ perf_planner.step_plan=function(job)
+  local phase=job.phase
+  local label=phase=='route' and 'routing_bundle' or 'routing_'..phase
+  local ok,result,diagnostic=timing(label,step_plan,job)
+  if capture_snapshots and phase=='route' and job.phase=='finish' and job.ok and job.state.output_station_choice then
+   verify_station_ingress(job.stage.connection,job.routes)
+  end
+  return ok,result,diagnostic
+ end
+ wrap(require('mpp.preview_construction'),'step','output_specs')
 end
 local perf_station_plan=perf_station.plan
 perf_station.plan=function(state,route)
@@ -150,6 +175,16 @@ elseif scenario=='load' then cases={
  {name='load-rotated',balance=true,x=-138.5,y=-10.5,dir=0},
  {name='load-moved-again',balance=true,x=-134.5,y=-14.5,dir=12},
 }
+elseif placement then
+ cases={}
+ for _,mode in ipairs{'belts','balanced','station'} do
+  for i=1,(retarget and 2 or 4) do
+   -- The interrupted sequence ends at the same point as placement case 4.
+   local interrupted=retarget and i==2
+   cases[#cases+1]={name=mode..'-'..(interrupted and 4 or i),station=mode=='station',balance=mode=='balanced',
+    x=199+2*i,y=201,dir=0,move=i>1,changes=interrupted and 0 or nil}
+  end
+ end
 elseif large_apply then
  cases={}
  for index=1,4 do cases[index]={name='station-'..index,station=true,x=199+2*index,y=201,dir=0} end
@@ -236,9 +271,9 @@ local function initialize()
    c.output_wagon_count_choice=4;c.output_loading_side_choice='double';c.terrain_mode_choice='fill'
   end
  end
- if large_apply or dense_mine then c.remove_entities_choice=false end
+ if large_apply or dense_mine or placement then c.remove_entities_choice=false end
  perf_gui.show_interface(player)
- local edge=large_apply and 127 or (scenario=='large' or scenario=='move') and 63 or 23
+ local edge=(large_apply or placement) and 127 or (scenario=='large' or scenario=='move') and 63 or 23
  local resources={}
  if scenario=='irregular' or scenario=='contour' or load_scenario then
   local scale=dense_scenario and 2 or 1
@@ -264,7 +299,35 @@ local function initialize()
   phase=3;return
  end
  assert(perf_preview.select{player_index=player.index,surface=surface,entities=resources})
- phase=(scenario=='load-output-only' or applied_station) and 6 or 1
+ phase=(scenario=='load-output-only' or applied_station or scenario=='placement-output-only' or scenario=='retarget-output-only') and 6 or 1
+end
+local function click_output(c)
+ local revision=data.preview.revision
+ timing('click',script.get_event_handler(defines.events.on_pre_build),
+  {player_index=player.index,position={x=c.x,y=c.y},direction=c.dir})
+ assert(data.preview.revision==revision+1 and data.belt_cursor_restore,'placement did not consume the output cursor')
+end
+local function interrupt_output(c)
+ local draft,task=data.preview,storage.tasks[1]
+ local route=draft.output_job and draft.output_job.routing or task and task._routing_job
+ local bundle=route and route.context and route.context.bundle
+ local work=draft.output_job or task and task._output_work
+ local draw=draft.render_job
+ if c.changes==0 and bundle and (bundle.next_lane or 1)>1 then
+  c.x=205
+ elseif c.changes==1 and work and (work.next_spec or 1)>1 then
+  c.x=209
+ elseif c.changes==2 and draw and draw.next_spec>#draft.specs/2 then
+  -- Invalidate a reused layer so the next redraw must replace its suffix.
+  local layer=draw.objects[math.floor(#draw.objects/2)]
+  assert(layer and layer.valid,'no active layer to invalidate')
+  layer.destroy()
+  c.x=207
+ else return end
+ assert(not draft.ready and not data.gui.preview_apply.enabled,'partial output became applicable')
+ click_output(c)
+ c.changes=c.changes+1
+ perf_calls.retargets=c.changes
 end
 local function step()
  if phase==0 then initialize();return end
@@ -294,26 +357,61 @@ local function step()
   report('apply-final',true,#actual)
   log('OUTPUT PERF COMPLETE');phase=4;return
  end
+ if phase==3 and cases[index].changes then interrupt_output(cases[index]) end
  if perf_preview.has_pending() or #storage.tasks>0 then return end
  if phase==1 then
   index=index+1;if not cases[index] then log('OUTPUT PERF COMPLETE');phase=4;return end
   local c=cases[index];local choices=data.choices
   choices.output_station_choice=c.station==true;choices.output_balance_choice=c.balance==true;choices.output_belt_count_choice=dense_scenario and 24 or 8;choices.output_locomotive_count_choice=2;choices.output_wagon_count_choice=c.wagons or 4;choices.output_loading_side_choice='double';choices.belt_planner_choice=true
   local tiles={};for x=-40,40 do for y=-15,-5 do tiles[#tiles+1]={name=c.water and (c.tile or 'water') or 'grass-1',position={x,y}} end end;surface.set_tiles(tiles);choices.terrain_mode_choice=c.water and not c.fill and 'avoid' or 'fill';if not first_station then choices.deconstruction_choice=c.blocked==true end
+  -- Per-material settings take precedence over the legacy mode flags.
+  if scenario=='outputs' then
+   choices.fill_water_choice=not c.water
+   choices.remove_entities_choice=not c.blocked
+  end
   if c.blocked then for x=-27,-21 do for y=-28,-23 do surface.create_entity{name='steel-chest',position={x+.5,y+.5},force=player.force} end end end
-  if first_station or applied_station or (scenario=='move' or large_apply or load_scenario) and index>1 then phase=2;return end
+  if c.move or first_station or applied_station or (scenario=='move' or large_apply or load_scenario) and index>1 then phase=2;return end
   data.preview.belt_target=nil;perf_preview.request(data);phase=2;return
  end
  if phase==2 then
   assert(data.preview.ready or data.preview.output_only,'base mining preview failed')
-  perf_preview.give_belt_planner(data)
-  local c=cases[index];perf_stats={};perf_calls={};perf_active=true;total=helpers.create_profiler(true);start_tick=game.tick
+  local c=cases[index]
+  if not c.move then
+   local given=perf_preview.give_belt_planner(data)
+   if not given then
+    error(c.name..' output cursor unavailable for '..data.preview.belt_specification.count..
+     ' inputs: '..helpers.table_to_json(data.preview.error or {}))
+   end
+  end
+  perf_stats={};perf_calls={};perf_active=true;total=helpers.create_profiler(true);start_tick=game.tick
   if first_station or applied_station then data.preview.belt_target=nil end -- measure real recalculation, not the no-op guard
-  timing('click',perf_preview.set_belt_target,data,{position={x=c.x,y=c.y},direction=c.dir,mirror=c.mirror})
+  if placement then
+   click_output(c)
+  else
+   timing('click',perf_preview.set_belt_target,data,{position={x=c.x,y=c.y},direction=c.dir,mirror=c.mirror})
+  end
   phase=3;return
  end
  if phase==3 then
   perf_active=false
+  if placement then
+   assert(data.preview.ready and data.preview.belt_specification.count==16,'expected a valid 16-input preview for '..cases[index].name)
+   assert(not data.belt_cursor_restore and #(player.cursor_stack.get_blueprint_entities() or {})>0,'output cursor was not restored')
+  end
+  local c=cases[index]
+  if c.changes then assert(c.changes==3 and c.x==207,'missed a retarget checkpoint') end
+  if c.blocked then
+   assert(not data.preview.ready and data.preview.error and #data.preview.issues>0
+    and not data.gui.preview_apply.enabled,'blocked endpoint accepted')
+  elseif c.water and not c.fill then
+   assert(data.preview.ready and data.preview.tile_count==0,'expected a dry route around the water')
+   if capture_snapshots then
+    for _,spec in ipairs(data.preview.specs) do
+     local p=spec.position
+     assert(surface.get_tile(math.floor(p.x or p[1]),math.floor(p.y or p[2])).name~='water','route crosses water')
+    end
+   end
+  end
   if large_apply then assert(data.preview.ready and data.preview.belt_specification.count==16,'expected a valid 16-input station') end
   snapshot(cases[index].name,data.preview.specs)
   snapshot_sprites(cases[index].name,data.preview.renderings)
@@ -326,9 +424,13 @@ local function step()
  end
 end
 local function performance_tick(event)
+ tick_stage=nil
  local timer=perf_active and helpers.create_profiler()
  task_runner_handler(event)
- if timer then timer.stop();total.add(timer);log({'','OUTPUT PERF TICK ',phase==5 and 'apply-final' or cases[index].name,' ',timer}) end
+ if timer then
+  timer.stop();total.add(timer)
+  log({'','OUTPUT PERF TICK ',phase==5 and 'apply-final' or cases[index].name,' ',timer,' stage=',tick_stage or 'other'})
+ end
  if perf_active and phase==3 and not ready_ticks and data.preview.ready then ready_ticks=game.tick-start_tick end
  step()
  if phase~=4 then script.on_event(defines.events.on_tick,performance_tick) end
