@@ -1,6 +1,7 @@
 """Profile output previews in an isolated Factorio benchmark process."""
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import math
@@ -33,6 +34,17 @@ def readiness_metrics(samples, ticks):
     }
 
 
+def changes(previous, current):
+    """Compare contents independently of draw slots, retaining duplicate layers."""
+    shared = sum((Counter(previous) & Counter(current)).values())
+    return {
+        "unchanged": shared,
+        "added": len(current) - shared,
+        "removed": len(previous) - shared,
+        "same_slot": sum(a == b for a, b in zip(previous, current)),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--factorio", type=Path, required=True)
@@ -44,10 +56,11 @@ def main():
     parser.add_argument(
         "--scenario", default="outputs", choices=(
             "outputs", "large", "move", "apply", "large-apply", "placement", "placement-output-only",
-            "retarget", "retarget-output-only",
+            "retarget", "retarget-output-only", "incremental", "incremental-output-only",
             "irregular", "contour", "load", "load-repeat", "load-output-only", "dense-mine",
             "dense-repeat", "dense-station", "station-first", "station-output-only", "fill"),
-        help="Use placement for sequential clicks, retarget for interrupted clicks, or append -output-only after mine Apply")
+        help="Use placement for moves, retarget for interrupted clicks, incremental for live obstacles and reversals. "
+             "Append -output-only to run after applying the mine.")
     parser.add_argument("--timing-only", action="store_true",
                         help="Skip correctness snapshots and their allocations between measured requests")
     parser.add_argument("--output", type=Path, help="Parent directory for the isolated run")
@@ -130,11 +143,16 @@ def main():
         cases[name].update(readiness_metrics(samples[name], int(ticks)))
     for name, part, count, ms in re.findall(r"OUTPUT PERF DETAIL ([\w-]+) ([\w_]+) count=(\d+) .*?([\d.]+)ms", log):
         cases.setdefault(name, {}).setdefault("details", {})[part] = {"count": int(count), "ms": float(ms)}
+    previous = {}
     for name, case in cases.items():
         for suffix, field in (("", "geometry_sha256"), ("-sprites", "sprites_sha256")):
             snapshot = root / "data/script-output/output-performance" / f"{name}{suffix}.json"
             if snapshot.is_file():
                 rows = [json.dumps(row, sort_keys=True) for row in json.loads(snapshot.read_text())]
+                if case["calls"].get("move") and suffix in previous:
+                    key = "sprite_changes" if suffix else "entity_changes"
+                    case[key] = changes(previous[suffix], rows)
+                previous[suffix] = rows
                 case[field] = hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest()
                 if suffix:
                     case["sprite_order_sha256"] = hashlib.sha256("\n".join(rows).encode()).hexdigest()

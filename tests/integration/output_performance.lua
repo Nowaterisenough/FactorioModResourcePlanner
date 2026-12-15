@@ -13,7 +13,8 @@ local perf_util=require('mpp.mpp_util')
 local scenario=output_performance_scenario or 'outputs'
 local large_apply=scenario=='large-apply'
 local retarget=scenario=='retarget' or scenario=='retarget-output-only'
-local placement=retarget or scenario=='placement' or scenario=='placement-output-only'
+local incremental=scenario=='incremental' or scenario=='incremental-output-only'
+local placement=retarget or incremental or scenario=='placement' or scenario=='placement-output-only'
 local dense_mine=scenario=='dense-mine'
 local first_station=scenario=='station-first'
 local applied_station=scenario=='station-output-only'
@@ -32,6 +33,10 @@ local function timing(label,fn,...)
  local stat=perf_stats[label]
  if not stat then stat={timer=helpers.create_profiler(true),count=0};perf_stats[label]=stat end
  stat.timer.add(timer);stat.count=stat.count+1
+ if label=='output_specs' and a then
+  local job=...
+  perf_calls.geometry_reused=job.reused or 0
+ end
  if label=='cache_validate' and not b then perf_calls.cache_hit=a and 1 or 0 end
  if (label=='render' and not perf_renderer.step or label=='render_step') and a then
   local reused=(b and table_size(b) or 0)+(c or 0)
@@ -175,6 +180,15 @@ elseif scenario=='load' then cases={
  {name='load-rotated',balance=true,x=-138.5,y=-10.5,dir=0},
  {name='load-moved-again',balance=true,x=-134.5,y=-14.5,dir=12},
 }
+elseif incremental then
+ cases={}
+ for i,x in ipairs{201,203,205} do
+  cases[#cases+1]={name='belts-'..i,x=x,y=201,dir=0,move=i>1,obstacle=i==2}
+ end
+ -- Grow past short runs of spare handles, retreat and then move along the other axis.
+ for i,x in ipairs{201,203,205,207,209,211,213,207,201,201} do
+  cases[#cases+1]={name='station-'..i,station=true,x=x,y=i==10 and 203 or 201,dir=0,move=i>1}
+ end
 elseif placement then
  cases={}
  for _,mode in ipairs{'belts','balanced','station'} do
@@ -217,17 +231,55 @@ local function snapshot(name,specs)
  end
  helpers.write_file('output-performance/'..name..'.json',helpers.table_to_json(rows),false)
 end
-local function snapshot_sprites(name,objects)
+local previous_sprites
+local function snapshot_sprites(name,objects,entries)
  if not capture_snapshots then return end
  local rows,seen={},{}
+ local current=placement and {}
+ local prior=placement and cases[index].move and previous_sprites
+ local moved,changed,same,hidden,shown,order_changes=0,0,0,0,0,0
+ local last,slot=0,0
  for _,object in ipairs(objects) do if object.valid and object.type=='sprite' then
   assert(not seen[object.id],'one sprite handle is used by multiple preview layers')
   seen[object.id]=true
-  local target=object.target
-  assert(target.type=='position','unexpected entity-targeted preview sprite')
-  rows[#rows+1]={sprite=object.sprite,position=target.position,color=object.color,
-   orientation=object.orientation,x_scale=object.x_scale,y_scale=object.y_scale}
+  slot=slot+1
+  local old=prior and prior[object.id]
+  if old then
+   if old.slot<last then order_changes=order_changes+1 end
+   last=old.slot
+  end
+  if object.visible==false then
+   -- Never omit an unaccounted layer from a correctness snapshot.
+   local entry=entries and entries[slot]
+   assert(entry and entry[1]==object and entry[7],'untracked invisible preview layer')
+   hidden=hidden+1
+   if current then current[object.id]={slot=slot} end
+  else
+   local target=object.target
+   assert(target.type=='position','unexpected entity-targeted preview sprite')
+   local row={sprite=object.sprite,position=target.position,color=object.color,
+    orientation=object.orientation,x_scale=object.x_scale,y_scale=object.y_scale}
+   rows[#rows+1]=row
+   if current then current[object.id]={slot=slot,row=row} end
+   if old and old.row then
+    local before=old.row
+    local relocated=before.position.x~=row.position.x or before.position.y~=row.position.y
+    if relocated then moved=moved+1 end
+    if before.sprite~=row.sprite then changed=changed+1 end
+    if not relocated and before.sprite==row.sprite and before.orientation==row.orientation
+     and before.x_scale==row.x_scale and before.y_scale==row.y_scale and before.color.r==row.color.r
+     and before.color.g==row.color.g and before.color.b==row.color.b and before.color.a==row.color.a then same=same+1 end
+   elseif old then shown=shown+1 end
+  end
  end end
+ previous_sprites=current
+ if current then
+  perf_calls.visible=#rows;perf_calls.spares=hidden
+  if prior then
+   perf_calls.move=true;perf_calls.repositioned=moved;perf_calls.retextured=changed
+   perf_calls.same_id_same_appearance=same;perf_calls.shown=shown;perf_calls.order_changes=order_changes
+  end
+ end
  for _,object in pairs(rendering.get_all_objects(script.mod_name)) do
   if object.surface==surface and object.type=='sprite' then assert(seen[object.id],'obsolete preview sprite leaked') end
  end
@@ -299,7 +351,8 @@ local function initialize()
   phase=3;return
  end
  assert(perf_preview.select{player_index=player.index,surface=surface,entities=resources})
- phase=(scenario=='load-output-only' or applied_station or scenario=='placement-output-only' or scenario=='retarget-output-only') and 6 or 1
+ phase=(scenario=='load-output-only' or applied_station or scenario=='placement-output-only'
+  or scenario=='retarget-output-only' or scenario=='incremental-output-only') and 6 or 1
 end
 local function click_output(c)
  local revision=data.preview.revision
@@ -329,9 +382,27 @@ local function interrupt_output(c)
  c.changes=c.changes+1
  perf_calls.retargets=c.changes
 end
+local blocker
+local function check_moving_belt(draft,blocked)
+ for _,spec in ipairs(draft.specs) do
+  local p=spec.position
+  if spec.inner_name=='express-transport-belt' and p.x==216.5 and p.y==95.5 then
+   assert((spec.preview_blocked==true)==blocked,'the old belt hid a live obstacle change')
+   return
+  end
+ end
+ error('expected a shared straight belt in the moving bundle')
+end
 local function step()
  if phase==0 then initialize();return end
  if phase==4 then return end
+ if phase==8 then
+  if perf_preview.has_pending() then return end
+  for _,object in pairs(rendering.get_all_objects(script.mod_name)) do
+   assert(object.surface~=surface or object.type~='sprite','cancel left an output sprite')
+  end
+  log('OUTPUT PERF COMPLETE');phase=4;return
+ end
  if phase==6 then
   if perf_preview.has_pending() or #storage.tasks>0 then return end
   assert(data.preview.ready and perf_preview.apply(data),'initial mine Apply failed')
@@ -358,9 +429,20 @@ local function step()
   log('OUTPUT PERF COMPLETE');phase=4;return
  end
  if phase==3 and cases[index].changes then interrupt_output(cases[index]) end
+ if phase==3 and cases[index].obstacle and not blocker then
+  local job=data.preview.output_job or storage.tasks[1] and storage.tasks[1]._output_work
+  if job and job.next_spec==1 then
+   -- Change the world after routing, before building the matching belt.
+   blocker=assert(surface.create_entity{name='steel-chest',position={216.5,95.5},force=player.force})
+  end
+ end
  if perf_preview.has_pending() or #storage.tasks>0 then return end
  if phase==1 then
-  index=index+1;if not cases[index] then log('OUTPUT PERF COMPLETE');phase=4;return end
+  index=index+1
+  if not cases[index] then
+   if incremental then assert(perf_preview.cancel(data));phase=8;return end
+   log('OUTPUT PERF COMPLETE');phase=4;return
+  end
   local c=cases[index];local choices=data.choices
   choices.output_station_choice=c.station==true;choices.output_balance_choice=c.balance==true;choices.output_belt_count_choice=dense_scenario and 24 or 8;choices.output_locomotive_count_choice=2;choices.output_wagon_count_choice=c.wagons or 4;choices.output_loading_side_choice='double';choices.belt_planner_choice=true
   local tiles={};for x=-40,40 do for y=-15,-5 do tiles[#tiles+1]={name=c.water and (c.tile or 'water') or 'grass-1',position={x,y}} end end;surface.set_tiles(tiles);choices.terrain_mode_choice=c.water and not c.fill and 'avoid' or 'fill';if not first_station then choices.deconstruction_choice=c.blocked==true end
@@ -399,6 +481,11 @@ local function step()
    assert(not data.belt_cursor_restore and #(player.cursor_stack.get_blueprint_entities() or {})>0,'output cursor was not restored')
   end
   local c=cases[index]
+  if incremental and not c.station then
+   assert(not c.obstacle or blocker,'missed the obstacle injection')
+   check_moving_belt(data.preview,c.obstacle)
+   if blocker then blocker.destroy();blocker=nil end
+  end
   if c.changes then assert(c.changes==3 and c.x==207,'missed a retarget checkpoint') end
   if c.blocked then
    assert(not data.preview.ready and data.preview.error and #data.preview.issues>0
@@ -414,7 +501,7 @@ local function step()
   end
   if large_apply then assert(data.preview.ready and data.preview.belt_specification.count==16,'expected a valid 16-input station') end
   snapshot(cases[index].name,data.preview.specs)
-  snapshot_sprites(cases[index].name,data.preview.renderings)
+  snapshot_sprites(cases[index].name,data.preview.renderings,data.preview.sprite_renderings and data.preview.sprite_renderings.entries)
   report(cases[index].name,data.preview.ready,data.preview.entity_count or 0)
   if scenario=='apply' or dense_mine or large_apply and index==#cases then
    perf_stats={};perf_calls={};perf_active=true;total=helpers.create_profiler(true);start_tick=game.tick
