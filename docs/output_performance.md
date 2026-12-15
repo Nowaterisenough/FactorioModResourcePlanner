@@ -1,5 +1,13 @@
 # Output preview performance
 
+The [follow-up latency study](output_placement_latency.md) measures shorter
+preview waits, per-tick costs and interrupted placement in a trial build.
+The [2026-12-15 placement study](output_placement_performance.md) compares
+ordinary belts, balanced belts and loading stations before and after mine
+construction. It covers the native click handler, sliced routing, readiness
+and peak tick costs. The current water and blocked fixtures explicitly set
+the individual fill and removal options.
+
 Measured on 2026-10-09 with Factorio 2.1.21 on the same Apple M4 host and save.
 Baseline: `c07c493`. The benchmark creates an isolated surface with a 24x24 ore patch,
 then measures moving three output belts or a two-locomotive loading station.
