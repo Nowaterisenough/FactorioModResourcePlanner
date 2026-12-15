@@ -890,10 +890,13 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 	local safe_cache,grid_clear=context.safe or {},context.grid_clear or {}
 	context.safe,context.grid_clear=safe_cache,grid_clear
 	local can_place
+	local convert=util.reverter_delegate(state.coords,state.direction_choice)
+	local probe={}
 	local function safe(x,y,k)
 		if safe_cache[k]==nil then
 			can_place=can_place or obstacles.placement_checker(state,state.belt_choice,NORTH)
-			safe_cache[k]=can_place(world(state,x,y))
+			probe.x,probe.y=convert(x,y)
+			safe_cache[k]=can_place(probe)
 		end
 		return safe_cache[k]
 	end
@@ -1064,9 +1067,10 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 				local direction=dir
 				local next=route[index+1]
 				if next then
-					for candidate,step in pairs(util.direction_coord) do
-						if next.x-node.x==step.x and next.y-node.y==step.y then direction=candidate; break end
-					end
+					if next.x<node.x then direction=WEST
+					elseif next.x>node.x then direction=EAST
+					elseif next.y<node.y then direction=NORTH
+					elseif next.y>node.y then direction=SOUTH end
 				end
 				local k=key(node.x,node.y)
 				if negotiate then usage[k]=(usage[k] or 0)+1 else occupied[k]=true end
@@ -1327,9 +1331,15 @@ function belt_planner.place_landfill(state, specs)
 		-- Build exact, snapped footprints only when this corridor contains hazards.
 		local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
 		local extents,margin={},0
+		local convert
 		for _,spec in ipairs(specs or {}) do
-			local pos=spec.position or world(state,spec.grid_x,spec.grid_y)
-			local x,y=pos.x or pos[1],pos.y or pos[2]
+			local pos=spec.position
+			local x,y
+			if pos then x,y=pos.x or pos[1],pos.y or pos[2]
+			else
+				convert=convert or util.reverter_delegate(state.coords,state.direction_choice)
+				x,y=convert(spec.grid_x,spec.grid_y)
+			end
 			x1,y1,x2,y2=min(x1,x),min(y1,y),max(x2,x),max(y2,y)
 			local name=spec.inner_name or spec.name
 			if not extents[name] then

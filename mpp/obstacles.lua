@@ -223,9 +223,12 @@ function obstacles.shared_entity(state,name,position,direction,quality)
     local x,y=floor(p.x),floor(p.y)
     local cells=buckets[x]
     if not cells then cells={};buckets[x]=cells end
-    local list=cells[y]
-    if not list then list={};cells[y]=list end
-    list[#list+1]=entity
+    -- Most tiles contain a single candidate. Only allocate a list on overlap;
+    -- LuaEntity.valid remains a boolean even after the handle is destroyed.
+    local cell=cells[y]
+    if not cell then cells[y]=entity
+    elseif cell.valid~=nil then cells[y]={cell,entity}
+    else cell[#cell+1]=entity end
    end
    row[cx]=buckets
   end
@@ -233,11 +236,16 @@ function obstacles.shared_entity(state,name,position,direction,quality)
   for x=floor(px-.001),floor(px+.001) do
    local cells=buckets[x]
    if cells then for y=floor(py-.001),floor(py+.001) do
-    local list=cells[y]
-    if list then for _,entity in ipairs(list) do
-     local result=shared_match(entity,name,px,py,direction,quality)
+    local cell=cells[y]
+    if cell and cell.valid~=nil then
+     local result=shared_match(cell,name,px,py,direction,quality)
      if result then return result end
-    end end
+    elseif cell then
+     for _,entity in ipairs(cell) do
+      local result=shared_match(entity,name,px,py,direction,quality)
+      if result then return result end
+     end
+    end
    end end
   end
  else

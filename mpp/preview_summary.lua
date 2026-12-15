@@ -7,19 +7,22 @@ local summary = {}
 -- only counts in the draft so comparisons never retain the previous layout.
 function summary.collect(draft, state, output_count)
 	local result = {materials={}, drills=0, beacons=0, stations=0, chests=0, tiles=0}
+	local previous
 	for _, spec in ipairs(draft.specs) do
 		local tile = spec.name == "tile-ghost"
 		if tile then result.tiles = result.tiles + 1 end
 		local name = spec.inner_name
 		if name then
 			local quality = spec.quality or "normal"
-			local key = (tile and "tile/" or "entity/") .. name .. "/" .. quality
-			local entry = result.materials[key]
-			if not entry then
-				entry = {name=name, quality=quality, tile=tile, count=0}
-				result.materials[key] = entry
+			if not previous or previous.name~=name or previous.quality~=quality or previous.tile~=tile then
+				local key = (tile and "tile/" or "entity/") .. name .. "/" .. quality
+				previous = result.materials[key]
+				if not previous then
+					previous = {name=name, quality=quality, tile=tile, count=0}
+					result.materials[key] = previous
+				end
 			end
-			entry.count = entry.count + 1
+			previous.count=previous.count+1
 		end
 	end
 	result.entities = #draft.specs - result.tiles

@@ -178,6 +178,19 @@ do
  assert(queries==1,"negative chunk repeats an unchanged query")
  cases=cases+3
 end
+do
+ local function candidate(direction)
+  return {valid=true,name="test-belt",type="transport-belt",position={x=1.5,y=2.5},direction=direction,quality={name="normal"}}
+ end
+ local a,b,c=candidate(4),candidate(0),candidate(0)
+ local map={find_entities_filtered=function() return {a,b,c} end}
+ local state={surface=map,player={force={}},output_only=true,preview_only=true}
+ local function pick() return obstacles.shared_entity(state,"test-belt",b.position,0) end
+ assert(pick()==b,"overlapping shared entities changed priority")
+ b.valid=false
+ assert(pick()==c,"a destroyed shared belt hid the next match")
+ cases=cases+2
+end
 -- Overlapping selections are independent. Only an explicit output source may
 -- ignore its own mine ghosts; last_state alone must not hide existing work.
 do
