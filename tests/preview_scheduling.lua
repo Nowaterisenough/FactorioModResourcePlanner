@@ -40,4 +40,33 @@ other.debug_dump=false
 result="prepare_miner_layout"
 runner.mining_patch_task(other)
 assert(calls==16 and other._callback=="prepare_miner_layout","Apply ran placement in the ranking tick")
+-- Group only bounded work within one phase and yield on retry.
+package.loaded["mpp.builder"]={}
+package.loaded["mpp.obstacles"]={}
+local planner=package.loaded["mpp.belt_planner"]
+local work=require("mpp.preview_construction")
+local function steps(phase,action)
+	local job={phase=phase,budget={remaining=131072},context={bundle={result={}}},stage={turn={}}}
+	local n=0
+	planner.step_plan=function(current)
+		assert(job==current)
+		n=n+1
+		if action then return action(current) end
+	end
+	local ok,routes,details=work.route(job)
+	return n,ok,routes,details
+end
+assert(steps("mine")==4 and steps("prepare")==3 and steps("finish")==5)
+assert(steps("mine",function(j) j.phase="fold" end)==1)
+assert(steps("route")==3)
+assert(steps("route",function(j) j.budget.remaining=j.budget.remaining-256 end)==2)
+assert(steps("route",function(j) j.context.bundle=nil end)==1)
+assert(steps("route",function(j)
+	local items=j.context.bundle.result
+	for i=1,960 do items[i]=i end
+end)==1)
+assert(steps("finish",function(j) j.stage.turn.output_index=2 end)==1)
+local diagnostic={}
+local n,ok,reason,actual=steps("route",function() return false,"blocked",diagnostic end)
+assert(n==1 and ok==false and reason=="blocked" and actual==diagnostic)
 print("Preview scheduling: bounded batches, heavy-step boundaries, Apply and player isolation passed")

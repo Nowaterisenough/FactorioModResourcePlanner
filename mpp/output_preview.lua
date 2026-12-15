@@ -9,6 +9,7 @@ local obstacles=require("mpp.obstacles")
 local util=require("mpp.mpp_util")
 local work=require("mpp.preview_construction")
 local summary=require("mpp.preview_summary")
+local renderer=require("mpp.preview_renderer")
 local output = {}
 
 function output.begin(data,player)
@@ -55,7 +56,7 @@ function output.step_refresh(data,limit)
 	local job=draft.output_job
 	if not job then return true end
 	if job.routing then
-		local ok,result,diag=planner.step_plan(job.routing)
+		local ok,result,diag=work.route(job.routing)
 		if ok==nil then return false end
 		local state=job.routing.state
 		local routes=ok and result or diag and diag.routes or {}
@@ -64,12 +65,18 @@ function output.step_refresh(data,limit)
 		if ok then draft.route_preview={revision=draft.revision,routes=routes,count=state.balanced_output_count,ignored=state._route_ignored};job.keep_routes=true end
 		return false
 	end
-	if not work.step(job,limit) then return false end
+	local size=limit or math.floor(work.budget*5/3)
+	if not work.step(job,size) then
+		if not draft.error and limit~=math.huge then
+			job.render_prep=renderer.prepare_output(job.render_prep,{},job.state._preview_specs,size)
+		end
+		return false
+	end
 	draft.specs=job.state._preview_specs
 	draft.output_job=nil
 	draft.ready=not draft.error and #draft.specs>0
 	summary.collect(draft,data.last_state,job.state.balanced_output_count)
-	return true
+	return true,job.render_prep
 end
 
 function output.refresh(data)

@@ -216,7 +216,7 @@ function cache.resume(data,incremental)
 	local snapshot=env.resources
 	if not snapshot.entities then return end
 	local first=draft.resource_check or 1
-	local last=incremental and math.min(first+1535,#snapshot.entities) or #snapshot.entities
+	local last=incremental and math.min(first+3071,#snapshot.entities) or #snapshot.entities
 	if not resources_match(snapshot,first,last) then return end
 	draft.resource_check=last+1
 	local area=env.area
@@ -224,7 +224,7 @@ function cache.resume(data,incremental)
 		local scan=draft.world_check or {y=area[1][2],seen={}}
 		draft.world_check=scan
 		if scan.y<area[2][2] then
-			local stop=math.min(area[2][2],scan.y+32)
+			local stop=math.min(area[2][2],scan.y+48)
 			scan.result=world(source,{{area[1][1],scan.y},{area[2][1],stop}},env.choices,scan.result,scan.seen)
 			scan.y=stop
 		end
@@ -258,7 +258,7 @@ function cache.refresh(state)
 			connection._mine_tiles=basis.occupied
 			connection._mine_mask=basis.mask
 			state._routing_job=state._routing_job or planner.start_plan(connection)
-			local ok,result,diagnostic=planner.step_plan(state._routing_job)
+			local ok,result,diagnostic=work.route(state._routing_job)
 			basis.mask=connection._mine_mask
 			if ok==nil then return true end
 			state._routing_job=nil
@@ -272,9 +272,9 @@ function cache.refresh(state)
 		if #routes>work.budget then return true end
 	end
 	if state._output_work then
-		if not work.step(state._output_work) then
+		if not work.step(state._output_work,work.budget*4) then
 			if not state.preview_error then
-				state._render_prep=renderer.prepare_output(state._render_prep,basis.before,state._output_work.state._preview_specs,work.budget*4)
+				state._render_prep=renderer.prepare_output(state._render_prep,basis.before,state._output_work.state._preview_specs,work.budget*6)
 			end
 			return true
 		end

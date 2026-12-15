@@ -427,6 +427,26 @@ do
 	assert(plan.renderings[202].sprite=="mpp-preview-belt-west_to_north-1" and plan.renderings[203].sprite=="mpp-preview-pipe-single-1")
 	cases=cases+10
 end
+-- An invalid handle can terminate reuse inside the larger drawing budget.
+do
+	local plan={surface=surface,player_index=1,specs={},renderings={}}
+	for i=1,15 do
+		plan.specs[i]={name="entity-ghost",inner_name="belt",direction=N,position={x=i+.5,y=.5}}
+	end
+	local cold=reloaded.begin(plan,{})
+	assert(not reloaded.step(plan,cold,9,3) and #cold.objects==3,"fresh sprite cap was exceeded")
+	repeat finished=reloaded.step(plan,cold,9,3) until finished
+	plan.renderings=finished
+	local warm=reloaded.begin(plan,{})
+	warm.retained_prefix=0
+	assert(not reloaded.step(plan,warm,9,3) and #warm.objects==9,"reusable prefix ignored its budget")
+	plan.renderings[11].destroy()
+	assert(not reloaded.step(plan,warm,9,3) and #warm.objects==12 and not warm.reusable,
+		"invalidated reuse failed to restore the smaller work cap")
+	finished=reloaded.step(plan,warm,9,3)
+	assert(finished and #finished==15 and warm.retained_prefix==10,"lost layers after switch to allocation")
+	cases=cases+4
+end
 -- Both earlier job formats could be saved after processing only the first entity.
 for _,flat in ipairs{false,true} do
 	local legacy=reloaded.begin(draft,{avoid_cliffs_choice=true})

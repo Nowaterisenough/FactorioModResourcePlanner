@@ -88,8 +88,10 @@ local function artwork(spec,tile,variant)
 	local options=cache[spec.inner_name]
 	if not options then options={};cache[spec.inner_name]=options end
 	local direction=spec.direction or N
-	local k=variant..":"..direction..":"..(spec.mirror and 1 or 0)
-	local result=options[k]
+	local k=direction+(spec.mirror and ROTATION or 0)
+	local facing=options[k]
+	if not facing then facing={};options[k]=facing end
+	local result=facing[variant]
 	if result then return result end
 	result={}
 	local prefix="mpp-preview-"..name.."-"
@@ -129,7 +131,7 @@ local function artwork(spec,tile,variant)
 	for _,style in ipairs(result) do
 		style.key=style.sprite..":"..style.sx..":"..style.sy..":"..style.orientation..":"..style.render_layer
 	end
-	options[k]=result
+	facing[variant]=result
 	return result
 end
 
@@ -299,7 +301,7 @@ end
 
 -- The job contains plain tables and LuaRenderObjects only, so interrupted
 -- rendering can continue after saving/loading without a coroutine or closure.
-function renderer.step(draft,job,limit)
+function renderer.step(draft,job,limit,fresh_limit)
 	local prep=job.prep
 	if prep then
 		local size=(limit or 192)*4
@@ -345,6 +347,7 @@ function renderer.step(draft,job,limit)
 	local selected_obstacles=job.selected_obstacles
 	local force=player.force
 	local can_place_entity=draft.surface.can_place_entity
+	local probe={force=force,build_check_type=defines.build_check_type.blueprint_ghost,forced=true}
 	local prefix=job.retained_prefix
 	local previous_objects=prefix and draft.renderings
 	local function retain(entry)
@@ -394,7 +397,7 @@ function renderer.step(draft,job,limit)
 	local last=math.min(#draft.specs,job.next_spec+budget-1)
 	local spent=0
 	for i=job.next_spec,last do
-		if spent>=budget then last=i-1;break end
+		if spent>=budget or fresh_limit and not reusable and spent>=fresh_limit then last=i-1;break end
 		local spec=draft.specs[i]
 		local x,y=position(spec.position)
 		local pos=spec.position.x and spec.position or {x=x,y=y}
@@ -402,12 +405,12 @@ function renderer.step(draft,job,limit)
 		spent=spent+1
 		local variant=tile and "north" or renderer.variant(spec,nodes,ports,grid_at)
 		local tint=spec.preview_blocked and blocked or allowed
-		if not tile and not spec.preview_blocked and not spec.preview_existing
-			and (job.obstacles and not obstacles.can_place(job.obstacles,spec.inner_name,pos,spec.direction)
-			or selected_obstacles and obstacles.blocked_bounds(selected_obstacles,obstacles.entity_bounds(spec.inner_name,x,y,spec.direction))
-			or can_place_entity and not can_place_entity{
-			name=spec.inner_name,position=pos,direction=spec.direction,force=force,
-			build_check_type=defines.build_check_type.blueprint_ghost,forced=true}) then tint=blocked end
+		if not tile and not spec.preview_blocked and not spec.preview_existing then
+			probe.name,probe.position,probe.direction=spec.inner_name,pos,spec.direction
+			if job.obstacles and not obstacles.can_place(job.obstacles,spec.inner_name,pos,spec.direction)
+				or selected_obstacles and obstacles.blocked_bounds(selected_obstacles,obstacles.entity_bounds(spec.inner_name,x,y,spec.direction))
+				or can_place_entity and not can_place_entity(probe) then tint=blocked end
+		end
 		local old=job.previous_records and job.previous_records[i]
 		local start=#entries+1
 		if reusable and old and old.spec==spec and old.first==start and old.variant==variant and old.blocked==(tint==blocked) then

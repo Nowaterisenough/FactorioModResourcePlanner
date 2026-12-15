@@ -5,6 +5,30 @@ local obstacles=require("mpp.obstacles")
 local work={}
 work.budget=192
 
+-- Only the two output previews share this scheduler. Keep construction
+-- and Apply validation on their original budgets. Stop on phase changes,
+-- retries and adjustment of a translated balancer. A* gets at most two
+-- 256-node slices. Straight corridors can finish up to three short lanes.
+local batches={mine=4,prepare=3,route=3,finish=5}
+function work.route(job)
+	local phase=job.phase
+	local current=job.context and job.context.bundle
+	local first=current and current.result and #current.result or 0
+	local budget=job.budget and job.budget.remaining
+	for i=1,batches[phase] or 1 do
+		local ok,routes,details=planner.step_plan(job)
+		if ok~=nil or job.phase~=phase then return ok,routes,details end
+		if phase=="route" then
+			local bundle=job.context.bundle
+			if not bundle or (bundle.result and #bundle.result-first>=960) then break end
+			if i>=2 and job.budget.remaining~=budget then break end
+		elseif phase=="finish" then
+			local turn=job.stage and job.stage.turn
+			if not turn or turn.output_index then break end
+		end
+	end
+end
+
 function work.begin(state,routes,checked)
 	return {state=state,routes=routes or {},next_spec=1,checked_tick=checked and game.tick,phase="entities"}
 end

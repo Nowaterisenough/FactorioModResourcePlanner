@@ -312,7 +312,14 @@ function preview.tick()
 		local draft=data.preview
 		if draft and draft.render_job then
 			local job=draft.render_job
-			local objects,retained=preview_renderer.step(draft,job,192)
+			local limit,fresh=192
+			-- The renderer can lose its reusable prefix mid-batch. Keep the
+			-- smaller allocation limit even if one of the old handles is invalid.
+			if not draft.error and not job.prep then
+				if draft.output_only then limit,fresh=384,192
+				elseif job.state and job.state._from_output_cache then limit,fresh=576,256 end
+			end
+			local objects,retained=preview_renderer.step(draft,job,limit,fresh)
 			if objects then
 				retire(draft.renderings,retained,job.retained_prefix);draft.renderings=objects
 				draft.render_job=nil;draft.ready=job.ready
@@ -329,12 +336,12 @@ function preview.tick()
 			elseif action=="failed" then render(data,draft);preview.update_gui(data) end
 			goto next_player
 		elseif draft and draft.output_job then
-			local ok,done=pcall(output_preview.step_refresh,data)
+			local ok,done,prepared=pcall(output_preview.step_refresh,data)
 			if not ok then
 				log("Output preview construction failed: "..tostring(done))
 				draft.output_job=nil;draft.ready=false;draft.error={"mpp.preview_failed"}
 			end
-			if not ok or done then render(data,draft) end
+			if not ok or done then render(data,draft,nil,prepared) end
 		end
 		if draft and draft.refresh_at and game.tick>=draft.refresh_at then
 			draft.refresh_at=nil
@@ -405,10 +412,10 @@ finish_render = function(data,draft,state)
 	end
 end
 
-render = function(data,draft,state)
+render = function(data,draft,state,prepared)
 	cancel_render(draft)
 	if #(draft.specs or {})>192 then
-		local job=preview_renderer.begin(draft,data.choices,state and not draft.error and state._render_prep)
+		local job=preview_renderer.begin(draft,data.choices,prepared or state and not draft.error and state._render_prep)
 		if state then state._render_prep=nil end
 		job.retained_prefix=0
 		job.ready=draft.ready;job.state=state
