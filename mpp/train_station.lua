@@ -259,30 +259,37 @@ function station.transform(x,y,direction,mirror)
 	return delta.y*x+delta.x*y,-delta.x*x+delta.y*y
 end
 
+local function reflected(priority)
+	if priority=="left" then return "right" end
+	if priority=="right" then return "left" end
+	return priority
+end
+
+local function transformed(piece,direction,mirror)
+	local y=piece.station_control and mirror and -piece.y or piece.y
+	local x,ty=station.transform(piece.x,y,direction,mirror)
+	local dir=((mirror and -piece.direction or piece.direction)+direction-S)%16
+	if piece.station_rail then dir=dir%8 end
+	local input,output=piece.input_priority,piece.output_priority
+	if mirror then input,output=reflected(input),reflected(output) end
+	return x,ty,dir,piece.station_stock and dir/16 or piece.orientation,input,output
+end
+
 function station.transform_piece(piece,direction,mirror)
 	local result={}
 	for k,v in pairs(piece) do result[k]=v end
-	local y=piece.station_control and mirror and -piece.y or piece.y
-	result.x,result.y=station.transform(piece.x,y,direction,mirror)
-	local dir=mirror and (-piece.direction)%16 or piece.direction
-	result.direction=(dir+direction-S)%16
-	if piece.station_rail then result.direction=result.direction%8 end
-	if piece.station_stock then result.orientation=result.direction/16 end
-	if mirror then
-		for _,field in ipairs{"input_priority","output_priority"} do
-			if result[field]=="left" then result[field]="right" elseif result[field]=="right" then result[field]="left" end
-		end
-	end
+	result.x,result.y,result.direction,result.orientation,result.input_priority,result.output_priority=transformed(piece,direction,mirror)
 	return result
 end
 
 function station.cursor_entities(layout,direction,mirror)
 	local entities,indices={},{}
 	for i,piece in ipairs(layout.specs) do
-		local p=station.transform_piece(piece,direction,mirror)
+		local x,y,facing,orientation,input,output=transformed(piece,direction,mirror)
+		local p=piece
 		-- Rail blueprint coordinates use odd tile centers within the absolute two-tile grid.
-		entities[i]={entity_number=i,name=p.name,quality=p.quality,position={x=p.x+1,y=p.y+1},direction=p.direction,
-			orientation=p.orientation,type=p.type,input_priority=p.input_priority,output_priority=p.output_priority,filter=p.filter,
+		entities[i]={entity_number=i,name=p.name,quality=p.quality,position={x=x+1,y=y+1},direction=facing,
+			orientation=orientation,type=p.type,input_priority=input,output_priority=output,filter=p.filter,
 			tags={mpp_station_cursor=true}}
 		if p.station_circuit then sync.blueprint(indices,entities[i],p.station_circuit) end
 	end
@@ -317,17 +324,18 @@ function station.prepare(state,progress)
 	local last=progress and math.min(first+127,#layout.specs) or #layout.specs
 	for i=first,last do
 		local piece=layout.specs[i]
-		local p=station.transform_piece(piece,direction,mirror)
-		local x,y=grid(anchor.x+p.x,anchor.y+p.y,p.station_rail)
-		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(p.direction),
-			type=p.type,orientation=p.orientation,thing=p.thing,input_priority=p.input_priority,
-			output_priority=p.output_priority,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail,
+		local px,py,facing,orientation,input,output=transformed(piece,direction,mirror)
+		local p=piece
+		local x,y=grid(anchor.x+px,anchor.y+py,p.station_rail)
+		local spec={name=p.name,quality=p.quality,grid_x=x,grid_y=y,direction=world_direction(facing),
+			type=p.type,orientation=orientation,thing=p.thing,input_priority=input,
+			output_priority=output,filter=p.filter,station_name=p.station_name,station_stock=p.station_stock,station_rail=p.station_rail,
 			station_circuit=p.station_circuit}
 		if i>=layout.stage.first and i<=layout.stage.last then moving[spec]=true end
-		if not obstacles.can_place(state,p.name,{x=anchor.x+p.x,y=anchor.y+p.y},p.direction) then
+		if not obstacles.can_place(state,p.name,{x=anchor.x+px,y=anchor.y+py},facing) then
 			spec.preview_blocked=true
 			local list=moving[spec] and stage_issues or issues
-			list[#list+1]={position={x=anchor.x+p.x,y=anchor.y+p.y},reason={"mpp.output_station_blocked"}}
+			list[#list+1]={position={x=anchor.x+px,y=anchor.y+py},reason={"mpp.output_station_blocked"}}
 		end
 		entities[#entities+1]=spec
 	end
@@ -379,8 +387,14 @@ function station.finish(state,stage,ok,routes,diagnostic)
 		if distance then stage_issues={} end
 	end
 	for _,issue in ipairs(stage_issues) do issues[#issues+1]=issue end
-	local combined={}
-	for _,p in ipairs(ok and routes or diagnostic and diagnostic.routes or {}) do combined[#combined+1]=p end
+	-- A completed sliced route is owned by the job. The synchronous
+	-- API and partial diagnostics still receive a separate list.
+	local combined
+	if ok and stage.turn then combined=routes
+	else
+		combined={}
+		for _,p in ipairs(ok and routes or diagnostic and diagnostic.routes or {}) do combined[#combined+1]=p end
+	end
 	for _,p in ipairs(entities) do combined[#combined+1]=p end
 	if not ok or #issues>0 then
 		for _,issue in ipairs(diagnostic and diagnostic.issues or {}) do issues[#issues+1]=issue end

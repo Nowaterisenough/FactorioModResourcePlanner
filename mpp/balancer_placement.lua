@@ -17,14 +17,23 @@ function placement.index_mine(state,job)
 	local origin=util.revert_world(c.gx,c.gy,rotation,0,0,c.tw,c.th)
 	local convert=util.coord_convert[rotation]
 	local mask=job.mask
-	local function mark(box)
-		for wx=floor(box.left_top.x+.001),ceil(box.right_bottom.x-.001)-1 do
-			for wy=floor(box.left_top.y+.001),ceil(box.right_bottom.y-.001)-1 do
-				local x,y=convert(wx-floor(origin[1]),wy-floor(origin[2]),0,0)
-				put(mask.rows,x,y,true)
-				mask.x1,mask.x2=min(mask.x1,x),math.max(mask.x2,x)
-				mask.y1,mask.y2=min(mask.y1,y),math.max(mask.y2,y)
-			end
+	local ox,oy=floor(origin[1]),floor(origin[2])
+	local to_world=util.reverter_delegate(c,rotation)
+	local function mark(x1,y1,x2,y2)
+		-- Axis-aligned boxes remain rectangles under the four grid rotations.
+		local left,top=floor(x1+.001),floor(y1+.001)
+		local right,bottom=ceil(x2-.001)-1,ceil(y2-.001)-1
+		if left>right or top>bottom then return end
+		local ax,ay=convert(left-ox,top-oy,0,0)
+		local bx,by=convert(right-ox,bottom-oy,0,0)
+		if ax>bx then ax,bx=bx,ax end
+		if ay>by then ay,by=by,ay end
+		mask.x1,mask.x2=min(mask.x1,ax),math.max(mask.x2,bx)
+		mask.y1,mask.y2=min(mask.y1,ay),math.max(mask.y2,by)
+		for y=ay,by do
+			local row=mask.rows[y]
+			if not row then row={};mask.rows[y]=row end
+			for x=ax,bx do row[x]=true end
 		end
 	end
 	local planned,ghosts=state.planned or {},state._collected_ghosts or {}
@@ -33,14 +42,17 @@ function placement.index_mine(state,job)
 		if i<=#planned then
 			local p=planned[i]
 			if prototypes.entity[p.name] then
-				local pos=util.revert_world(c.gx,c.gy,rotation,p.grid_x,p.grid_y,c.tw,c.th)
-				mark(obstacles.entity_box(p.name,{x=pos[1],y=pos[2]},util.bp_direction[rotation][p.direction or 0]))
+				local x,y=to_world(p.grid_x,p.grid_y)
+				mark(obstacles.entity_bounds(p.name,x,y,util.bp_direction[rotation][p.direction or 0]))
 			end
 		else
 			local ghost=ghosts[i-#planned]
 			if ghost.valid then
 				if ghost.unit_number then job.ignored[ghost.unit_number]=true end
-				if ghost.type=="entity-ghost" then mark(ghost.bounding_box) end
+				if ghost.type=="entity-ghost" then
+					local b=ghost.bounding_box
+					mark(b.left_top.x,b.left_top.y,b.right_bottom.x,b.right_bottom.y)
+				end
 			end
 		end
 	end
@@ -203,7 +215,9 @@ function placement.at_turn(connection,routes,moving,outputs,progress)
 	local facing=util.bp_direction[rotation][dir]
 	local needed_trim=progress and progress.needed_trim or {}
 	local start=progress and progress.output_index or 1
-	local last_output=progress and min(start+3,#outputs) or #outputs
+	if distance==0 then return routes end
+	local batch=math.max(4,min(32,floor(256/distance)))
+	local last_output=progress and min(start+batch-1,#outputs) or #outputs
 	for i=start,last_output do
 		local p=outputs[i]
 		for step=1,distance do

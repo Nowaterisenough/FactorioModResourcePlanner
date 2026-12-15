@@ -1454,3 +1454,70 @@ for _,rotation in ipairs{"west","north","east","south"} do
  cases=cases+1
 end
 print("Belt planner OK: "..cases.." route and preview cases")
+
+-- Match staged mine occupancy against the original world-cell traversal.
+do
+ local placement=require("mpp.balancer_placement")
+ local work=require("mpp.preview_construction")
+ local compared=0
+ for _,rotation in ipairs{"west","north","east","south"} do
+  local spec=fixture(rotation,3)
+  local c=spec.coords
+  local convert=util.coord_convert[rotation]
+  local origin=util.revert_world(c.gx,c.gy,rotation,0,0,c.tw,c.th)
+  local state={coords=c,direction_choice=rotation,planned={},_collected_ghosts={}}
+  local job=planner.start_plan(state)
+  local expected={};local lx,ly,rx,ry=math.huge,math.huge,-math.huge,-math.huge
+  local function mark(b)
+   for wx=math.floor(b.left_top.x+.001),math.ceil(b.right_bottom.x-.001)-1 do
+    for wy=math.floor(b.left_top.y+.001),math.ceil(b.right_bottom.y-.001)-1 do
+     local x,y=convert(wx-math.floor(origin[1]),wy-math.floor(origin[2]),0,0)
+     expected[y]=expected[y] or {};expected[y][x]=true
+     lx,ly,rx,ry=math.min(lx,x),math.min(ly,y),math.max(rx,x),math.max(ry,y)
+    end
+   end
+  end
+  for i=1,410 do
+   local x,y=i%41-20.25,math.floor(i/41)*4-20.5
+   local p={name=i%3==0 and "electric-mining-drill" or "transport-belt",grid_x=x,grid_y=y,direction=(i%4)*4}
+   state.planned[i]=p
+   local pos=util.revert_world(c.gx,c.gy,rotation,x,y,c.tw,c.th)
+   mark(obstacles.entity_box(p.name,{x=pos[1],y=pos[2]},util.bp_direction[rotation][p.direction]))
+  end
+  for i=1,30 do
+   local b={left_top={x=-17+i*.001,y=-21.998},right_bottom={x=16.999,y=i*2+.001}}
+   state._collected_ghosts[i]={valid=true,unit_number=i,type="entity-ghost",bounding_box=b}
+   mark(b)
+  end
+  assert(not placement.index_mine(state,job))
+  while not placement.index_mine(state,job) do end
+  for i=1,30 do assert(job.ignored[i]) end
+  local m=job.mask
+  assert(m.x1==lx and m.y1==ly and m.x2==rx and m.y2==ry)
+  for y,row in pairs(m.rows) do for x in pairs(row) do assert(expected[y][x]);expected[y][x]=nil end end
+  for _,row in pairs(expected) do assert(not next(row)) end
+  for _,target_dir in ipairs{N,E,S,W} do
+   for _,point in ipairs{{-25,35},{-28,-22},{35,36}} do
+    local target_pos=target(spec,point[1],point[2],target_dir)
+    local normal=assert(planner.create_state(spec,target_pos,{}))
+    local sliced=assert(planner.create_state(spec,target_pos,{}))
+    normal.preview_only=true;sliced.preview_only=true
+    local expected_ok,list=planner.plan(normal)
+    local job=planner.start_plan(sliced)
+    local actual_ok,parts
+    for step=1,4000 do actual_ok,parts=work.route(job);if actual_ok~=nil then break end end
+    assert(actual_ok==expected_ok)
+    if actual_ok then
+     assert(#list==#parts)
+     for i,p in ipairs(list) do
+      local q=parts[i]
+      assert(p.grid_x==q.grid_x and p.grid_y==q.grid_y and p.direction==q.direction and p.name==q.name and p.quality==q.quality)
+     end
+     compared=compared+1
+    end
+   end
+  end
+ end
+ assert(compared>20)
+ print("First placements: four occupancy grids and "..compared.." complete staged/synchronous route comparisons passed")
+end

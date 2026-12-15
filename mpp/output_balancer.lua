@@ -193,8 +193,14 @@ function balancer.finish(state,stage,ok,routes,diagnostic)
 		if not routes then return end
 		if distance then issues={} end
 	end
-	local combined={}
-	for _,piece in ipairs(ok and routes or diagnostic and diagnostic.routes or {}) do combined[#combined+1]=piece end
+	-- A completed sliced route is owned by the job. The synchronous
+	-- API and partial diagnostics still receive a separate list.
+	local combined
+	if ok and stage.turn then combined=routes
+	else
+		combined={}
+		for _,p in ipairs(ok and routes or diagnostic and diagnostic.routes or {}) do combined[#combined+1]=p end
+	end
 	for _,piece in ipairs(entities) do combined[#combined+1]=piece end
 	if not ok or #issues>0 then
 		for _,issue in ipairs(diagnostic and diagnostic.issues or {}) do issues[#issues+1]=issue end

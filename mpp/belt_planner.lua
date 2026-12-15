@@ -495,7 +495,7 @@ local function path(start, finish, finish_direction, allowed, bounds, penalty, b
 	end
 end
 
-local function straight_segments(points, allowed)
+local function straight_segments(points, allowed, compact)
  -- These paths contain only a few axis-aligned segments. Detect self-crossings
  -- on segments (excluding the shared turning cell), not with a hash per tile.
  local first=points[1]
@@ -505,6 +505,7 @@ local function straight_segments(points, allowed)
   local dx,dy=finish.x-previous.x,finish.y-previous.y
   if dx~=0 and dy~=0 then return end
   local distance=abs(dx)+abs(dy)
+  if distance%1~=0 then compact=false end
   if distance>0 then
    local x,y=previous.x+dx/distance,previous.y+dy/distance
    local x1,y1,x2,y2=min(x,finish.x),min(y,finish.y),max(x,finish.x),max(y,finish.y)
@@ -514,10 +515,10 @@ local function straight_segments(points, allowed)
    segments[#segments+1]={x1,y1,x2,y2}
   end
  end
- local route={}
+ local route=compact and {points=points} or {}
  local function append(x,y)
   if not allowed(x,y) then return false end
-  route[#route+1]={x=x,y=y}
+  if not compact then route[#route+1]={x=x,y=y} end
   return true
  end
  if not append(first.x,first.y) then return end
@@ -943,7 +944,7 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					local arrival=finish.x+arrivals[i]+1
 					if departure>=arrival then
 						route=straight_segments({{x=start.x-1,y=start.y},{x=departure,y=start.y},
-							{x=departure,y=row},{x=arrival,y=row},{x=arrival,y=finish.y},approach},allowed)
+							{x=departure,y=row},{x=arrival,y=row},{x=arrival,y=finish.y},approach},allowed,context.sliced and not corners)
 					end
 					if not route then return false,{"mpp.msg_obstacle_route_failed"} end
 				end
@@ -953,7 +954,7 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					local column=source_left-rank-1
 					if approach.x<=column then
 						route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-							{x=column,y=approach.y},approach},allowed)
+							{x=column,y=approach.y},approach},allowed,context.sliced and not corners)
 					end
 				end
 				-- Outputs behind the mine need nested U-shaped corridors rather than one lane enclosing the others.
@@ -967,7 +968,7 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					local row=above and min(top,spec[1].y,outer_top)-rank or max(exit_y,spec[spec.count].y,outer_bottom)+rank
 					local far_column=max(exit_x+1,source_left,state.belt_input_targets and x2+1 or exit_x+1)+rank
 					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-						{x=column,y=row},{x=far_column,y=row},{x=far_column,y=approach.y},approach},allowed)
+						{x=column,y=row},{x=far_column,y=row},{x=far_column,y=approach.y},approach},allowed,context.sliced and not corners)
 				end
 				-- Opposite-facing exits use nested, parallel corridors when the output band is outside the rows.
 				if not route and not corners and dir==EAST and (output_y2<spec[1].y or output_y1>spec[spec.count].y) then
@@ -976,7 +977,7 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					local column=min(source_left,approach.x+1)-(exit_y<spec[1].y and i or spec.count-i+1)
 					if approach.x>=column then
 						route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-							{x=column,y=approach.y},approach},allowed)
+							{x=column,y=approach.y},approach},allowed,context.sliced and not corners)
 					end
 				end
 				-- Perpendicular ports in front of the mine use a direct bend or nested U turns.
@@ -984,14 +985,14 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 				-- falling back to search, including earlier lanes and the balancer footprint.
 				if not route and not corners and approach.x<source_left and output_y1==output_y2 and (dir==NORTH or dir==SOUTH) then
 					if (start.y-approach.y)*delta.y<=0 then
-						route=straight_segments({{x=start.x-1,y=start.y},{x=approach.x,y=start.y},approach},allowed)
+						route=straight_segments({{x=start.x-1,y=start.y},{x=approach.x,y=start.y},approach},allowed,context.sliced and not corners)
 					else
 						local rank=dir==NORTH and i-1 or spec.count-i
 						local column=source_left-perpendicular_backwards+rank
 						local row=approach.y-delta.y*rank
 						if approach.x<column then
 							route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-								{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+								{x=column,y=row},{x=approach.x,y=row},approach},allowed,context.sliced and not corners)
 						end
 					end
 				end
@@ -1003,7 +1004,7 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					local column=source_left-rank
 					local row=dir==SOUTH and exit_y-i or exit_y+spec.count-i+1
 					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-						{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+						{x=column,y=row},{x=approach.x,y=row},approach},allowed,context.sliced and not corners)
 				end
 				if outer_corridor then
 					-- Inward-facing ports need nested bends beyond the entire mine and station.
@@ -1011,7 +1012,7 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 					local column=source_left-rank
 					local row=dir==NORTH and y2+rank or y1-rank
 					route=straight_segments({{x=start.x-1,y=start.y},{x=column,y=start.y},
-						{x=column,y=row},{x=approach.x,y=row},approach},allowed)
+						{x=column,y=row},{x=approach.x,y=row},approach},allowed,context.sliced and not corners)
 				end
 			end
 			routing=true
@@ -1057,25 +1058,45 @@ local function route_bundle(state, reverse, negotiate, outer_corridor, backward_
 			if not route then
 				return false,{"mpp.msg_obstacle_route_failed"},{routes=result,completed=completed,failed_lane=i,reason="route"}
 			end
-			if not corners then
-				table.insert(route,1,start)
-				route[#route+1]=finish
-			elseif negotiate then
-				lane_routes[i]=route
-			end
-			for index, node in ipairs(route) do
-				local direction=dir
-				local next=route[index+1]
-				if next then
-					if next.x<node.x then direction=WEST
-					elseif next.x>node.x then direction=EAST
-					elseif next.y<node.y then direction=NORTH
-					elseif next.y>node.y then direction=SOUTH end
-				end
-				local k=key(node.x,node.y)
+			local function emit(x,y,direction)
+				local k=key(x,y)
 				if negotiate then usage[k]=(usage[k] or 0)+1 else occupied[k]=true end
 				result[#result+1]={name=state.belt_choice,quality=state.belt_quality_choice,
-					thing="belt",grid_x=node.x,grid_y=node.y,direction=direction}
+					thing="belt",grid_x=x,grid_y=y,direction=direction}
+			end
+			if route.points then
+				-- All tiles were checked in straight_segments. Expand directly into
+				-- belt specs, without creating a temporary node for every tile.
+				local points=route.points
+				emit(start.x,start.y,WEST)
+				for j=2,#points do
+					local a,b=points[j-1],points[j]
+					local dx,dy=b.x-a.x,b.y-a.y
+					local n=abs(dx)+abs(dy)
+					if n>0 then
+						local direction=dx<0 and WEST or dx>0 and EAST or dy<0 and NORTH or SOUTH
+						local step=util.direction_coord[direction]
+						for k=0,n-1 do emit(a.x+step.x*k,a.y+step.y*k,direction) end
+					end
+				end
+				emit(approach.x,approach.y,dir)
+				emit(finish.x,finish.y,dir)
+			else
+				if not corners then
+					table.insert(route,1,start)
+					route[#route+1]=finish
+				elseif negotiate then lane_routes[i]=route end
+				for index,node in ipairs(route) do
+					local direction=dir
+					local next=route[index+1]
+					if next then
+						if next.x<node.x then direction=WEST
+						elseif next.x>node.x then direction=EAST
+						elseif next.y<node.y then direction=NORTH
+						elseif next.y>node.y then direction=SOUTH end
+					end
+					emit(node.x,node.y,direction)
+				end
 			end
 			completed[i]=true
 			if context.sliced and lane<#order then
