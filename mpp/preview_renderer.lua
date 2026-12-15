@@ -219,6 +219,15 @@ function renderer.variant(spec,nodes,ports,lookup)
 	local x,y=position(spec.position)
 	if shape.type=="underground-belt" then return name.."-"..(spec.type or "input") end
 	if shape.type=="transport-belt" then
+		-- A straight feed rules out a curve even if a side branch joins here.
+		local delta=util.direction_coord[direction]
+		local back=lookup(nodes,x-delta.x,y-delta.y)
+		if back and back.direction==direction and (back.type=="transport-belt" or
+			back.type=="underground-belt" and back.kind=="output") then
+			local front=lookup(nodes,x+delta.x,y+delta.y)
+			if front and (front.type=="transport-belt" or front.type=="underground-belt") then return name end
+			return "ending_"..name
+		end
 		local count,incoming=0,nil
 		for _,dir in ipairs(directions) do
 			local delta=util.direction_coord[dir]
@@ -228,7 +237,6 @@ function renderer.variant(spec,nodes,ports,lookup)
 		end
 		-- Atlas curve names describe the entry side, opposite to the incoming belt's movement.
 		if count==1 and incoming~=direction then return names[(incoming+S)%ROTATION].."_to_"..name end
-		local delta=util.direction_coord[direction]
 		local front=lookup(nodes,x+delta.x,y+delta.y)
 		if count==0 then return "starting_"..name end
 		if not front or (front.type~="transport-belt" and front.type~="underground-belt") then return "ending_"..name end
@@ -394,7 +402,9 @@ function renderer.step(draft,job,limit,fresh_limit)
 		objects[#objects+1]=entry[1]
 	end
 	local budget=limit or 192
-	local last=math.min(#draft.specs,job.next_spec+budget-1)
+	local discount=fresh_limit and draft.belt_target and draft.output_change
+	local max_visits=discount and math.floor(budget*1.5) or budget
+	local last=math.min(#draft.specs,job.next_spec+max_visits-1)
 	local spent=0
 	for i=job.next_spec,last do
 		if spent>=budget or fresh_limit and not reusable and spent>=fresh_limit then last=i-1;break end
@@ -415,22 +425,35 @@ function renderer.step(draft,job,limit,fresh_limit)
 		local start=#entries+1
 		if reusable and old and old.spec==spec and old.first==start and old.variant==variant and old.blocked==(tint==blocked) then
 			local valid=true
-			for j=start,old.last do if not reusable[j][1].valid then valid=false;break end end
+			for j=start,old.last do if reusable[j][7] or not reusable[j][1].valid then valid=false;break end end
 			if valid then
 				for j=start,old.last do
 					local entry=reusable[j];retain(entry);entries[j]=entry;objects[#objects+1]=entry[1]
 				end
-				job.records[i]=old;goto next_spec
+				job.records[i]=old
+				if discount then spent=spent-.5 end
+				goto next_spec
 			end
 		end
 		if not tile and entity_shape(spec.inner_name).type=="mining-drill" then spent=spent+4 end
 		local layers=artwork(spec,tile,variant)
+		local existing=discount and reusable and reusable[start]
+		local unchanged=existing and #layers==1 and not layers.rectangle and not tile and
+			not existing[7] and existing[4]==x and existing[5]==y and existing[6]==(tint==blocked and blocked_key or allowed_key)
+			and existing[3]==previous_styles[layers[1].key] and existing[1].valid
 		local target=tile and {x+0.5,y+0.5} or pos
 		if layers.rectangle then
 			objects[#objects+1]=rendering.draw_rectangle{surface=draft.surface,players={player},
 				left_top={x,y},right_bottom={x+1,y+1},filled=true,draw_on_ground=true,color={0.2,0.5,0.2,0.5}}
 		end
-		for _,style in ipairs(layers) do draw(style,target,tint) end
+		if unchanged then
+			retain(existing)
+			styles[layers[1].key]=existing[3]
+			entries[start]=existing;objects[#objects+1]=existing[1]
+			spent=spent-.5
+		else
+			for _,style in ipairs(layers) do draw(style,target,tint) end
+		end
 		if job.records and draft.output_basis and draft.output_basis.static_specs and draft.output_basis.static_specs[spec] and not layers.rectangle then
 			job.records[i]={spec=spec,first=start,last=#entries,variant=variant,blocked=tint==blocked}
 		end

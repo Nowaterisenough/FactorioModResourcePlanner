@@ -61,17 +61,18 @@ function output.step_refresh(data,limit)
 		local state=job.routing.state
 		local routes=ok and result or diag and diag.routes or {}
 		if not ok then draft.error=result;draft.issues=diag and diag.issues or {{position=draft.belt_target.position,reason=result}} end
-		job=work.begin(state,routes,false);draft.output_job=job
+		job=work.begin(state,routes,false,ok and draft.belt_cache);draft.output_job=job
 		if ok then draft.route_preview={revision=draft.revision,routes=routes,count=state.balanced_output_count,ignored=state._route_ignored};job.keep_routes=true end
 		return false
 	end
 	local size=limit or math.floor(work.budget*5/3)
 	if not work.step(job,size) then
 		if not draft.error and limit~=math.huge then
-			job.render_prep=renderer.prepare_output(job.render_prep,{},job.state._preview_specs,size)
+			job.render_prep=renderer.prepare_output(job.render_prep,{},job.state._preview_specs,math.floor(size*1.5))
 		end
 		return false
 	end
+	if not draft.error then draft.belt_cache=job.belts end
 	draft.specs=job.state._preview_specs
 	draft.output_job=nil
 	draft.ready=not draft.error and #draft.specs>0

@@ -265,7 +265,7 @@ function cache.refresh(state)
 			if ok then routes=result;state.balanced_output_count=connection.balanced_output_count
 			else err=result;routes=diagnostic and diagnostic.routes or {};issues=diagnostic and diagnostic.issues or {} end
 			connection._preview_specs={}
-			state._output_work=work.begin(connection,routes,false)
+			state._output_work=work.begin(connection,routes,false,not err and basis.belt_cache)
 		end
 		if err and #issues==0 then issues={{position=state.belt_target.position,reason=err}} end
 		state._preview_issues=issues;state.preview_error=err
@@ -274,10 +274,13 @@ function cache.refresh(state)
 	if state._output_work then
 		if not work.step(state._output_work,work.budget*4) then
 			if not state.preview_error then
-				state._render_prep=renderer.prepare_output(state._render_prep,basis.before,state._output_work.state._preview_specs,work.budget*6)
+				-- Leave room to index the mine prefix when a batch reuses belts.
+				local capacity=state._output_work.previous and 9 or 6
+				state._render_prep=renderer.prepare_output(state._render_prep,basis.before,state._output_work.state._preview_specs,work.budget*capacity)
 			end
 			return true
 		end
+		if not state.preview_error then basis.belt_cache=state._output_work.belts end
 		state._preview_specs=state._output_work.state._preview_specs
 		state._output_work=nil
 	end

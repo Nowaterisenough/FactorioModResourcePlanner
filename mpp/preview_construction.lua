@@ -29,8 +29,19 @@ function work.route(job)
 	end
 end
 
-function work.begin(state,routes,checked)
-	return {state=state,routes=routes or {},next_spec=1,checked_tick=checked and game.tick,phase="entities"}
+function work.begin(state,routes,checked,previous)
+	local job={state=state,routes=routes or {},next_spec=1,checked_tick=checked and game.tick,phase="entities"}
+	-- Only independent output previews and validated mine snapshots enter
+	-- this path. Retain geometry, never the result of a placement query.
+	if state.preview_only and state._route_ignored and #job.routes>=512 then
+		local c=state.coords
+		job.belts={gx=c.gx,gy=c.gy,tw=c.tw,th=c.th,rotation=state.direction_choice,surface=state.surface}
+		if previous and previous.gx==c.gx and previous.gy==c.gy and previous.tw==c.tw and previous.th==c.th
+			and previous.rotation==state.direction_choice and previous.surface==state.surface then
+			job.previous=previous
+		end
+	end
+	return job
 end
 
 function work.search_area(job,first,last,state)
@@ -58,17 +69,62 @@ end
 function work.step(job,limit)
 	local state=job.state
 	if job.phase=="entities" then
-		local last=math.min(#job.routes,job.next_spec+(limit or work.budget)-1)
+		local budget=limit or work.budget
+		local cap=job.previous and math.floor(budget*1.5) or budget
+		local last=math.min(#job.routes,job.next_spec+cap-1)
 		if state._route_ignored then state._route_chunks={}
 		elseif job.checked_tick~=game.tick then work.search_area(job,job.next_spec,last) end
 		local create=builder.create_entity_builder(state,{diagnostic=true,obstacles_checked=job.checked_tick==game.tick})
+		local directions=job.previous and util.bp_direction[state.direction_choice]
+		local belts,previous=job.belts,job.previous
+		local convert=previous and util.reverter_delegate(state.coords,state.direction_choice)
+		local force=previous and state.player.force
+		local probe={}
+		local checkers={}
+		local spent=0
 		for i=job.next_spec,last do
+			if spent>=budget then last=i-1;break end
 			local spec=job.routes[i]
-			if job.keep_routes then
-				local copy={};for k,v in pairs(spec) do copy[k]=v end
-				spec=copy
+			local x,y=spec.grid_x,spec.grid_y
+			local plain=belts and spec.name==state.belt_choice and spec.thing=="belt" and not spec.preview_blocked
+				and not (spec.type or spec.orientation or spec.filter or spec.input_priority or spec.output_priority or spec.mirror or spec.station_rail
+					or spec.station_circuit or spec.items or spec.pickup_position or spec.drop_position)
+			local out
+			if plain and previous then
+				local old=previous[y] and previous[y][x]
+				local dir=directions[spec.direction or defines.direction.north]
+				if old and old.inner_name==spec.name and old.direction==dir and old.quality==spec.quality
+					and old.player==state.player and old.force==force then
+					-- Probe the original world coordinates before prototype snapping,
+					-- just as the builder does. The retained preview position is snapped.
+					probe.x,probe.y=convert(x,y)
+					if not obstacles.shared_entity(state,spec.name,probe,dir,spec.quality) then
+						local check=checkers[dir]
+						if not check then check=obstacles.placement_checker(state,spec.name,dir);checkers[dir]=check end
+						if check(probe) then
+							out=old
+							state._preview_specs[#state._preview_specs+1]=old
+							job.reused=(job.reused or 0)+1
+						end
+					end
+				end
 			end
-			create(spec)
+			if out then
+				spent=spent+.5
+				if not job.keep_routes then job.routes[i]=out end
+			else
+				spent=spent+1
+				if job.keep_routes then
+					local copy={};for k,v in pairs(spec) do copy[k]=v end
+					spec=copy
+				end
+				out=create(spec)
+			end
+			if plain and out and not out.preview_existing and not out.preview_blocked then
+				local row=belts[y]
+				if not row then row={};belts[y]=row end
+				row[x]=out
+			end
 		end
 		job.next_spec=last+1
 		if last<#job.routes then return false end
