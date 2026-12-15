@@ -166,7 +166,8 @@ function cache.capture(state)
 		end
 	end
 	state._output_basis={geometry_revision=geometry_revision,occupied=occupied,planned=planned,trimmed=trimmed(state,state.belt_target,state),
-		environment=environment,_capacity_rows=state._capacity_rows,direct_splitter_outlets=state._direct_splitter_outlets}
+		environment=environment,_capacity_rows=state._capacity_rows,local_outlets=state._local_outlets,
+		direct_splitter_outlets=state._direct_splitter_outlets}
 end
 
 function cache.complete(state,draft)
@@ -207,8 +208,11 @@ function cache.resume(data,incremental)
 	local env,source=basis.environment,basis.state
 	if not source.surface.valid or source.surface~=draft.surface or not source.player.valid
 		or (basis.direct_splitter_outlets~=nil and basis.direct_splitter_outlets~=(data.choices.belt_planner_choice==true))
-		or not same_options(env.choices,data.choices)
-		or basis.trimmed~=trimmed({_capacity_rows=basis._capacity_rows,direction_choice=source.direction_choice},draft.belt_target,data.choices) then return end
+		or not same_options(env.choices,data.choices) then return end
+	-- A layout that chose every outlet locally never used the direction-dependent
+	-- tail trim. Older saves without this flag still require the comparison.
+	if not basis.local_outlets and basis.trimmed~=trimmed({_capacity_rows=basis._capacity_rows,
+		direction_choice=source.direction_choice},draft.belt_target,data.choices) then return end
 	local snapshot=env.resources
 	if not snapshot.entities then return end
 	local first=draft.resource_check or 1

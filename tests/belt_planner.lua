@@ -474,6 +474,16 @@ do
 	cases=cases+8
 end
 
+do
+	local state={grid={},miner={},belt={},belts={}}
+	common.create_belt_building_environment(state,true)
+	assert(state._local_outlets,"local outlets were not recorded")
+	common.create_belt_building_environment(state)
+	common.create_belt_building_environment(state,true)
+	assert(state._local_outlets==false,"mixed collectors lost their trimming dependency")
+	cases=cases+2
+end
+
 local cliff={valid=true,type="cliff",prototype={collision_mask={layers={}}},
 	bounding_box={left_top={x=-1.5,y=2},right_bottom={x=1.5,y=7}}}
 local water={name="water",position={x=-4,y=4},prototype={collision_mask={layers={water_tile=true}},default_cover_tile={name="landfill"}}}

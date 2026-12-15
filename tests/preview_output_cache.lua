@@ -152,6 +152,16 @@ local basis=data.preview.output_basis
 basis.environment.choices=table.deepcopy(data.choices);basis.environment.choices.belt_planner_choice=nil
 basis.trimmed=false
 check(not cache.resume(data),"untrimmed collection reused for a compact same-facing output")
+basis.local_outlets=true
+check(cache.resume(data),"local outlets ignored their existing mine geometry")
+basis.direct_splitter_outlets=false
+check(not cache.resume(data),"a local outlet hid a changed direct splitter")
+basis.direct_splitter_outlets=nil
+state.resources[1].amount=state.resources[1].amount-1
+check(not cache.resume(data),"a local outlet bypassed ore checks")
+state.resources[1].amount=state.resources[1].amount+1
+basis.local_outlets=false
+check(not cache.resume(data),"a mixed layout bypassed trimming")
 data.preview.belt_target.direction=0
 check(cache.resume(data),"rotation that retains collection geometry should reuse it")
 
