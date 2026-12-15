@@ -1,5 +1,9 @@
 # Output preview performance
 
+The [first-placement study](first_output_placement.md) starts a new Factorio
+process per output and measures tool activation, the click handler, preview
+readiness and the slowest update separately.
+
 The [incremental rendering study](output_incremental_rendering.md) compares
 matching output belts by position with reserving spare layers. It measures
 how many sprites actually move and checks live changes to obstacles.
