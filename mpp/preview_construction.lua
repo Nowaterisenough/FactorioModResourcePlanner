@@ -17,7 +17,19 @@ function work.route(job)
 	local budget=job.budget and job.budget.remaining
 	for i=1,batches[phase] or 1 do
 		local ok,routes,details=planner.step_plan(job)
-		if ok~=nil or job.phase~=phase then return ok,routes,details end
+		if ok~=nil then return ok,routes,details end
+		if job.phase~=phase then
+			-- Ordinary outputs have neither a balancing stage nor a station.
+			if job.state and not job.state.output_station_choice and not job.state.output_balance_choice then
+				if phase=="mine" and job.phase=="fold" then
+					planner.step_plan(job)
+					return planner.step_plan(job)
+				elseif phase=="route" and job.phase=="finish" then
+					return planner.step_plan(job)
+				end
+			end
+			return
+		end
 		if phase=="route" then
 			local bundle=job.context.bundle
 			if not bundle or (bundle.result and #bundle.result-first>=960) then break end
@@ -115,7 +127,11 @@ function work.step(job,limit)
 			else
 				spent=spent+1
 				if job.keep_routes then
-					local copy={};for k,v in pairs(spec) do copy[k]=v end
+					-- Reserve the builder fields alongside the route data so the copy
+					-- need not grow several times. Retain any extra modded fields.
+					local copy={name=spec.name,quality=spec.quality,thing=spec.thing,direction=spec.direction,
+						grid_x=x,grid_y=y,inner_name=spec.name,player=state.player,raise_built=true}
+					for k,v in pairs(spec) do copy[k]=v end
 					spec=copy
 				end
 				out=create(spec)

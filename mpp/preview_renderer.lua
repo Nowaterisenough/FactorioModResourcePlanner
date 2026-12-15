@@ -365,6 +365,7 @@ function renderer.step(draft,job,limit,fresh_limit)
 			retained[entry[2]]=true
 		end
 	end
+	local sprite_request=fresh_limit and {surface=draft.surface,players={player},light_mode="glow"}
 	local function draw(style,pos,tint)
 		local stored=styles[style.key]
 		if not stored then
@@ -394,8 +395,11 @@ function renderer.step(draft,job,limit,fresh_limit)
 		else
 			-- Reuse the ordered prefix only, so replacing an invalid handle preserves layer order.
 			reusable=nil
-			local object=rendering.draw_sprite{surface=draft.surface,players={player},sprite=style.sprite,target=pos,
-				x_scale=style.sx,y_scale=style.sy,tint=tint,orientation=style.orientation,render_layer=style.render_layer,light_mode="glow"}
+			local request=sprite_request or {surface=draft.surface,players={player},light_mode="glow"}
+			request.sprite,request.target,request.tint=style.sprite,pos,tint
+			request.x_scale,request.y_scale=style.sx,style.sy
+			request.orientation,request.render_layer=style.orientation,style.render_layer
+			local object=rendering.draw_sprite(request)
 			entry={object,object.id,style,x,y,color}
 		end
 		entries[#entries+1]=entry
@@ -431,7 +435,9 @@ function renderer.step(draft,job,limit,fresh_limit)
 					local entry=reusable[j];retain(entry);entries[j]=entry;objects[#objects+1]=entry[1]
 				end
 				job.records[i]=old
-				if discount then spent=spent-.5 end
+				if discount then
+					spent=spent-.5+math.min(1,(old.last-start)*.125)
+				end
 				goto next_spec
 			end
 		end
@@ -454,6 +460,7 @@ function renderer.step(draft,job,limit,fresh_limit)
 		else
 			for _,style in ipairs(layers) do draw(style,target,tint) end
 		end
+		if fresh_limit and not reusable and #layers>1 then spent=spent+#layers-1 end
 		if job.records and draft.output_basis and draft.output_basis.static_specs and draft.output_basis.static_specs[spec] and not layers.rectangle then
 			job.records[i]={spec=spec,first=start,last=#entries,variant=variant,blocked=tint==blocked}
 		end

@@ -285,3 +285,37 @@ data,state=fixture();state._preview_environment=nil;state._beacon_logistics=true
 cache.begin(state)
 check(not state._preview_environment,"logistics beacon layout created an unused output cache")
 print("Preview output cache: "..count.." reuse, invalidation, diagnostics and isolation checks passed")
+
+-- Preindexing is independent of the mutable world and cannot grant a cache hit.
+do
+ local placement=require("mpp.balancer_placement")
+ local original=placement.index_mine
+ local passes=0
+ placement.index_mine=function(snapshot,part)
+  assert(snapshot.planned and not snapshot._collected_ghosts)
+  passes=passes+1
+  part.mask={rows={[1]={[1]=true}},x1=1,x2=1,y1=1,y2=1}
+  part.index=passes+1
+  return passes==6
+ end
+ local d=fixture()
+ local basis=d.preview.output_basis
+ local ore=basis.environment.resources
+ for i=2,7000 do
+  ore.entities[i]={valid=true,amount=100,position={x=5,y=6}}
+  ore.amounts[i],ore.x[i],ore.y[i]=100,5,6
+ end
+ local running,pending=cache.resume(d,true)
+ assert(not running and pending and passes==4 and not basis.mask and basis.mask_work.index==5)
+ running,pending=cache.resume(d,true)
+ assert(not running and pending and passes==6 and basis.mask and not basis.mask_work)
+ ore.entities[7000].amount=99
+ running,pending=cache.resume(d,true)
+ assert(not running and not pending,"prepared mask bypassed final resource checks")
+ d.preview.resource_check,d.preview.world_check=nil,nil
+ ore.entities[7000].amount=100
+ repeat running,pending=cache.resume(d,true) until not pending
+ assert(running and passes==6,"validated topology was indexed twice")
+ placement.index_mine=original
+ print("First placement cache: staged occupancy, invalidation and reuse passed")
+end

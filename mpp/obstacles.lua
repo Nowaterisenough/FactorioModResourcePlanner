@@ -115,7 +115,8 @@ function obstacles.entity_bounds(name, px, py, direction)
 		elseif direction==defines.direction.west then x1,y1,x2,y2=y1,-x2,y2,-x1 end
 		if direction==defines.direction.east or direction==defines.direction.west then width,height=height,width end
 		shape={prototype=proto,x1=x1,y1=y1,x2=x2,y2=y2,ox=(width%2)/2,oy=(height%2)/2,
-			off_grid=proto.has_flag("placeable-off-grid")}
+			off_grid=proto.has_flag("placeable-off-grid"),
+			inside_margin=x1>=-3 and y1>=-3 and x2<=3 and y2<=3}
 		shapes[k]=shape
 	end
 	if not shape.off_grid then
@@ -261,20 +262,26 @@ end
 -- A sliced route may span a whole mining district. Query only chunks that
 -- its footprints actually touch. Construction uses fresh indexes each tick.
 local function chunk_check(state,name,position,direction)
-	local x1,y1,x2,y2=obstacles.entity_bounds(name,position.x,position.y,direction)
 	local cx,cy=floor(position.x/32),floor(position.y/32)
 	local cache=state._route_chunks
 	local row=cache[cy]
 	if not row then row={};cache[cy]=row end
 	local entry=row[cx]
+	if entry and entry.empty and not rail_bounds[name] then
+		local shapes=geometry_cache[name]
+		local shape=shapes and shapes[direction or false]
+		if shape and shape.inside_margin and shapes.prototype==prototypes.entity[name] then return true end
+	end
+	local x1,y1,x2,y2=obstacles.entity_bounds(name,position.x,position.y,direction)
 	if not entry or x1<entry.left or x2>entry.right or y1<entry.top or y2>entry.bottom then
 		local left,top=math.min(cx*32-4,x1),math.min(cy*32-4,y1)
 		local right,bottom=math.max(cx*32+36,x2),math.max(cy*32+36,y2)
 		entry={left=left,top=top,right=right,bottom=bottom,
 			index=obstacles.collect(state.surface,{{left,top},{right,bottom}},state._route_ignored,state)}
+		entry.empty=not next(entry.index.tiles) and #entry.index.boxes==0
 		row[cx]=entry
 	end
-	if not next(entry.index.tiles) and #entry.index.boxes==0 then return true end
+	if entry.empty then return true end
 	return not obstacles.blocked_bounds(entry.index,x1,y1,x2,y2)
 		or not (state._force_build_mode and state._belt_routing) and obstacles.shared_entity(state,name,position,direction,state.belt_quality_choice)~=nil
 end

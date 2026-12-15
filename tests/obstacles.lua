@@ -322,3 +322,24 @@ do
  cases=cases+3
 end
 print("Obstacles OK: "..cases.." collision comparisons, engine entity/terrain filters, local queries and scan bounds")
+
+-- A small footprint inside an empty chunk may skip geometry work. Crossing
+-- its margin or replacing the prototype requires the full check.
+do
+ local scans=0
+ local large={type="container",tile_width=12,tile_height=1,collision_box=box(-5.9,-.4,5.9,.4),has_flag=function() return false end}
+ local small={type="container",tile_width=1,tile_height=1,collision_box=box(-.4,-.4,.4,.4),has_flag=function() return false end}
+ local name="first-output-probe"
+ local map={find_tiles_filtered=function() return {} end,find_entities_filtered=function(q)
+  scans=scans+1
+  if q.area[2][1]>36.5 then return {entity(box(36.5,.2,37,.8),"container",12345)} end
+  return {}
+ end}
+ local state={surface=map,_route_chunks={},remove_entities_choice=false}
+ prototypes.entity[name]=small
+ assert(obstacles.can_place(state,name,{x=1.5,y=.5},0))
+ assert(obstacles.can_place(state,name,{x=31.5,y=.5},0) and scans==1)
+ prototypes.entity[name]=large
+ assert(not obstacles.can_place(state,name,{x=31.5,y=.5},0) and scans==2)
+ print("First placements: empty chunks, margin crossing and prototype changes passed")
+end

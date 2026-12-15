@@ -75,10 +75,11 @@ function builder.create_entity_builder(state, opts)
 	local checked_tick=opts.obstacles_checked and state.preview_only and game.tick
 	local placement_checkers={}
 	local function can_place(name,position,direction)
-		local key=name..":"..direction
-		local entry=placement_checkers[key]
+		local facing=placement_checkers[name]
+		if not facing then facing={};placement_checkers[name]=facing end
+		local entry=facing[direction]
 		if not entry or entry.tick~=game.tick then
-			entry={tick=game.tick,check=obstacles.placement_checker(state,name,direction)};placement_checkers[key]=entry
+			entry={tick=game.tick,check=obstacles.placement_checker(state,name,direction)};facing[direction]=entry
 		end
 		return entry.check(position)
 	end
@@ -96,6 +97,7 @@ function builder.create_entity_builder(state, opts)
 	local _force = _player.force
 	local _build_check_type = defines.build_check_type.blueprint_ghost
 	local probe={}
+	local convert=state.preview_only and opts.diagnostic and state._route_ignored and mpp_util.reverter_delegate(c,DIR)
 	
 	return function(ghost, check_allowed)
 		-- Validation and construction can share the planned placement lists.
@@ -110,11 +112,18 @@ function builder.create_entity_builder(state, opts)
 		end
 		ghost.inner_name = ghost.name
 		ghost.name="entity-ghost"
-		local position = coord_revert_world(gx, gy, DIR, ghost.grid_x, ghost.grid_y, tw, th)
+		local position
+		if convert and state.preview_only and not check_allowed then
+			-- record_preview stores a separate snapped position for each entity.
+			probe.x,probe.y=convert(ghost.grid_x,ghost.grid_y)
+			position=probe
+		else
+			position=coord_revert_world(gx,gy,DIR,ghost.grid_x,ghost.grid_y,tw,th)
+			probe.x,probe.y=position[1],position[2]
+		end
 		---@diagnostic disable-next-line: assign-type-mismatch
 		ghost.position = position
 		ghost.direction=direction_conv[ghost.direction or defines.direction.north]
-		probe.x,probe.y=position[1],position[2]
 		local shared=obstacles.shared_entity(state,ghost.inner_name,probe,ghost.direction,ghost.quality)
 		ghost.preview_existing=shared~=nil or nil
 		if not shared and not (state.preview_only and checked_tick and checked_tick==game.tick)

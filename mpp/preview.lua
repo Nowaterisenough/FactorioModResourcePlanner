@@ -316,8 +316,8 @@ function preview.tick()
 			-- The renderer can lose its reusable prefix mid-batch. Keep the
 			-- smaller allocation limit even if one of the old handles is invalid.
 			if not draft.error and not job.prep then
-				if draft.output_only then limit,fresh=384,192
-				elseif job.state and job.state._from_output_cache then limit,fresh=576,256 end
+				if draft.output_only then limit,fresh=384,320
+				elseif job.state and job.state._from_output_cache then limit,fresh=576,416 end
 			end
 			local objects,retained=preview_renderer.step(draft,job,limit,fresh)
 			if objects then

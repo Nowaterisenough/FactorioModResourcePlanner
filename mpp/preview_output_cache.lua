@@ -7,6 +7,7 @@ local train_station = require("mpp.train_station")
 local common = require("layouts.common")
 local work=require("mpp.preview_construction")
 local renderer=require("mpp.preview_renderer")
+local placement=require("mpp.balancer_placement")
 local cache = {}
 local geometry_revision = 40
 
@@ -219,6 +220,21 @@ function cache.resume(data,incremental)
 	local last=incremental and math.min(first+3071,#snapshot.entities) or #snapshot.entities
 	if not resources_match(snapshot,first,last) then return end
 	draft.resource_check=last+1
+	-- Only precalculate the immutable mine footprint. World and resource
+	-- checks must still finish before a route can consume this mask.
+	if incremental and last<#snapshot.entities and not basis.mask then
+		local part=basis.mask_work
+		if not part then
+			part=planner.start_plan{coords=source.coords,direction_choice=source.direction_choice,planned=basis.planned}
+			basis.mask_work=part
+		end
+		for _=1,4 do
+			if placement.index_mine(part.state,part) then
+				basis.mask=part.mask;basis.mask_work=nil
+				break
+			end
+		end
+	end
 	local area=env.area
 	if incremental and area[2][2]-area[1][2]>64 then
 		local scan=draft.world_check or {y=area[1][2],seen={}}
@@ -257,7 +273,14 @@ function cache.refresh(state)
 			connection.planned=basis.planned
 			connection._mine_tiles=basis.occupied
 			connection._mine_mask=basis.mask
-			state._routing_job=state._routing_job or planner.start_plan(connection)
+			if not state._routing_job then
+				state._routing_job=planner.start_plan(connection)
+				if basis.mask_work then
+					state._routing_job.mask=basis.mask_work.mask
+					state._routing_job.index=basis.mask_work.index
+					basis.mask_work=nil
+				end
+			end
 			local ok,result,diagnostic=work.route(state._routing_job)
 			basis.mask=connection._mine_mask
 			if ok==nil then return true end
